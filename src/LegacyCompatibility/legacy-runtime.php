@@ -541,6 +541,7 @@ function get_snippets($type = "")
     ],
     // ★ RECOMMENDED
     \HWS\BaseTools\FrontendContent\ScrollToTop::definition(),
+    \HWS\BaseTools\FrontendContent\DarkBrandedLogin::definition(),
     PublicDraftPreviewFeature::definition(),
     BackupPluginBlocker::definition(),
     [

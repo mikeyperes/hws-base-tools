@@ -70,6 +70,12 @@ Code's `wptoolkit:login <domain> --redirect=<full URL or path>` returns one link
 Quick Start closes comments and pings across registered post types, including attachments, with bounded status-only updates and post-cache invalidation. It does not save each post’s content or trigger content-save hooks. Includes imported nonstandard discussion statuses. Bundles Hexa WP Core 3.59.0.
 
 
+### Dark branded login
+
+- **Does:** shows the WordPress login screen, including the masked login address, as one dark, centered card: the site logo, "Sign in" with a welcome line, 44px fields with an accent focus ring, a styled Remember me, a full-width accent button and "Back to <site>" under the card. Wrong-password, logged-out and password-reset messages show as tinted boxes inside the card; the language switcher and privacy link are hidden. Lost and reset password screens get their own titles.
+- **Switch:** WP Admin > Settings > HWS Base Tools > Features > Dark branded login. Off by default (`hws_base_tools_dark_login_enabled`). Its settings (logo URL, accent color, page background) are stored by Hexa WP Core in `hexa_plugin_core_login_theme`, so plugin sign-in pages built on Core's `LoginCard` share the same brand. An empty logo uses the Site Icon.
+- **Code:** `src/FrontendContent/DarkBrandedLogin.php`; design and markup from Hexa WP Core 3.69.0 `LoginScreens` (`lib/hexa-wordpress-plugin-core/docs/login-screens.md`).
+
 ### Scroll to top
 
 - **Does:** a fixed round Back to top button appears after scrolling past 300px and smoothly returns to the top. Native button keyboard activation, visible focus, decorative SVG and reduced-motion support are included.

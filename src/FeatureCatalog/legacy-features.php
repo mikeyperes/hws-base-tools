@@ -5,6 +5,7 @@ use Hexa\PluginCore\WpAdminAjax\AjaxGuard;
 use HWS\BaseTools\FeatureCatalog\FeatureValueResolver;
 use HWS\BaseTools\FrontendContent\ReadingProgress;
 use HWS\BaseTools\FrontendContent\ScrollToTop;
+use HWS\BaseTools\FrontendContent\DarkBrandedLogin;
 use HWS\BaseTools\Editorial\FeaturedImageRequirement;
 use HWS\BaseTools\Editorial\PublicDraftPreviewFeature;
 use HWS\BaseTools\Maintenance\BackupPluginBlocker;
@@ -127,6 +128,11 @@ function hws_render_feature_settings( array $feature ): void {
 
     if ( ScrollToTop::FEATURE_OPTION === $feature_id ) {
         ScrollToTop::render_settings();
+        return;
+    }
+
+    if ( DarkBrandedLogin::FEATURE_OPTION === $feature_id ) {
+        DarkBrandedLogin::render_settings();
         return;
     }
 
@@ -548,6 +554,14 @@ function hws_output_feature_card_scripts(): void {
                 owner_fields: $settings.find('[data-hws-feature-field="owner_fields"]').val() || ''
             };
 
+            // Generic settings fields: plain inputs carry data-hws-setting-field, colors use the hws_setting_ key prefix.
+            $settings.find('[data-hws-setting-field]').each(function() {
+                payload[this.dataset.hwsSettingField] = this.type === 'checkbox' ? (this.checked ? '1' : '0') : this.value;
+            });
+            $settings.find('input[data-hpc-color-value-input][data-key^="hws_setting_"]').each(function() {
+                payload[this.dataset.key.replace('hws_setting_', '')] = this.value;
+            });
+
             $settings.find('[data-hws-scroll-field]').each(function() {
                 payload[this.dataset.hwsScrollField] = this.type === 'checkbox' ? (this.checked ? '1' : '0') : this.value;
             });
@@ -699,6 +713,19 @@ function ajax_hws_feature_save_settings(): void {
         return;
     }
 
+    if ( DarkBrandedLogin::FEATURE_OPTION === $feature_id ) {
+        $input = [];
+        foreach ( array_keys( DarkBrandedLogin::FIELDS ) as $key ) {
+            if ( isset( $_POST[ $key ] ) && is_scalar( $_POST[ $key ] ) ) {
+                $input[ $key ] = sanitize_text_field( wp_unslash( $_POST[ $key ] ) );
+            }
+        }
+        $saved = DarkBrandedLogin::save_settings( $input );
+        hws_add_feature_activity( $feature_id, 'Updated dark branded login logo and colors.' );
+        wp_send_json_success( $saved );
+        return;
+    }
+
     if ( UserImpersonationFeature::FEATURE_OPTION === $feature_id ) {
         $saved = UserImpersonationFeature::save_settings( [
             'locations' => isset( $_POST['locations'] ) ? (array) wp_unslash( $_POST['locations'] ) : [],
@@ -786,6 +813,14 @@ function hws_run_feature_test( string $feature_id ): array {
     }
 
     switch ( $feature_id ) {
+        case DarkBrandedLogin::FEATURE_OPTION:
+            return [
+                'passed' => true,
+                'message' => 'Dark branded login is on.',
+                'proof' => 'Open ' . wp_login_url() . ' signed out to see the dark card.',
+                'ran_at' => $ran_at,
+            ];
+
         case ScrollToTop::FEATURE_OPTION:
             return [
                 'passed' => true,

@@ -105,6 +105,8 @@ final class CoreIntegration {
             ->add_module( new \HWS\BaseTools\BrandAssets\DefaultFeaturedImage() )
             ->add_module( new ReadingProgress() )
             ->add_module( new \HWS\BaseTools\FrontendContent\ScrollToTop() )
+            // Dark branded login: off by default; registers wp-login.php hooks before the masked login serves it.
+            ->add_module( new \HWS\BaseTools\FrontendContent\DarkBrandedLogin() )
             ->add_module( new \HWS\BaseTools\AjaxNavigation\AjaxNavigationModule() )
             ->add_module( new FontSmoothing() )
             ->add_module( new SkipLinkTarget() )

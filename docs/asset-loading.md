@@ -120,3 +120,16 @@ Before and after: the homepage, an article and any selected public page load the
 ## Measured hero delivery
 
 The existing `hws-card-image-delivery` script also loads when an Elementor widget explicitly carries `hws-fi-hero`, including cached widget markup. It measures that image for responsive delivery; it adds no CSS. Untagged pages without measured cards do not load it.
+
+## Dark branded login
+
+Before 13.75.0 this feature did not exist. After 13.75.0:
+
+- Login screen (wp-login.php or the masked address), feature on: one inline `hexa-login-screen-css` style in the login head; no script.
+- Login screen, feature off: nothing from this feature.
+- Homepage, articles and every other public page: nothing from this feature, on or off.
+- Features admin tab: the same stylesheet is included only inside the card sample; Core color controls use their established admin assets.
+- Other admin screens: nothing.
+
+The guard is `DarkBrandedLogin::register()`, which adds the `login_*` hooks only while the switch is on.
+

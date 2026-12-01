@@ -1,3 +1,7 @@
+# 13.75.0 - 2026-12-01
+
+- Add the Dark branded login switch (off by default): the WordPress login screen and masked login become one dark card with the site logo, accent color and background, from Hexa WP Core 3.69.0.
+
 # 13.74.33 - 2026-11-21
 
 - Bundle Hexa WP Core 3.67.2 to restore the REST fields declared by managed field groups.
