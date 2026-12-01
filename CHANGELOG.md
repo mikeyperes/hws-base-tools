@@ -1,3 +1,7 @@
+# 13.75.1 - 2026-12-01
+
+- Bundle Hexa WP Core 3.69.1, which keeps the dark sign-in card's title, spacing and links intact inside page-content templates.
+
 # 13.75.0 - 2026-12-01
 
 - Add the Dark branded login switch (off by default): the WordPress login screen and masked login become one dark card with the site logo, accent color and background, from Hexa WP Core 3.69.0.
