@@ -18,6 +18,11 @@
 
 ## Features
 
+### Content import
+
+- **Does:** Brings public RSS records into a registered WordPress content type, retaining the permanent source identity and the editor’s field changes.
+- **Use:** Configure an ImportDestination, select a SourceAdapter, and run ImportEngine on a host schedule or manual action. See [content import](docs/import.md).
+
 - Existing post-type settings and rewrite signatures can stay in a feature plugin when a shared provider takes over registration.
 
 ### Press-release syndication
@@ -140,6 +145,11 @@
 - **Does:** lists a plugin's shortcodes in admin with description, live output, examples with every parameter and a test run.
 - **Use:** `ShortcodeRegistry::add()` with `ShortcodeDefinition`; `( new ShortcodeDisplayRenderer() )->render( $rows, [ title, description ] )` or `ShortcodeCatalogRenderer`; `ShortcodeTester::prepare()` returns `ShortcodeTestResult`.
 - **Code:** `src/ShortcodeRegistry/` (docs: `docs/shortcodes.md`)
+
+### Empty Elementor shortcode widgets
+- **Does:** omits the widget wrapper when a standalone, opted-in shortcode produces no output.
+- **Use:** `ElementorShortcodeVisibility::omit_empty_widgets_for( [ $tag ] )`.
+- **Code:** `src/ShortcodeRegistry/ElementorShortcodeVisibility.php` ([shortcodes](docs/shortcodes.md)).
 
 ### Shortcode breakdown
 - **Does:** explains one shortcode on a settings screen: the shortcode with a copy button, what it does, any alias tags, every attribute with its default, a plain explanation and its choices, and copyable examples.
@@ -315,6 +325,11 @@
 - **Use:** `SchemaNodes::organization()`, `person()`, `person_profile()` (a complete Person from one plain record: names, birth, Country nationality, languages, education as alumniOf and hasCredential, occupations, awards, images, employers, sameAs, Knowledge Graph ID), `occupation()`, `educational_organization()`, `country()`, `quotation()`, `creative_work()`, `article()`, `web_page()` (including ImageGallery), `event()`, `exhibition_event()`, `award_text()` and the rest with `SchemaSources` and `SchemaIds`; `SchemaPage::register( $source, $callback )` to add nodes; `SchemaPage::merge_nodes()` and `document_for()` to merge and print nodes without touching the page; `RankMathSchemaControl::register()`; `SchemaGraph::standalone_nodes()`, `validation_issues()`; `SchemaDashboardRenderer::render()`.
 - **Extend:** `hexa_plugin_core_schema_graph`.
 - **Code:** `src/SchemaTools/` (docs: `docs/schema-tools.md`, `docs/schema-standalone-nodes.md`)
+
+### Local Business schema
+- **Does:** Builds LocalBusiness and its supported Schema.org subtypes with contact details, images, city-only or street addresses, service areas, coordinates, price range, opening hours and profile links.
+- **Use:** Register `LocalBusinessStructure::definition( $records_for_page, $sample )` through `SchemaStructures`. It ships off, accepts a host's WordPress page-to-record mapping, and contributes to the shared `SchemaPage` output. `LocalBusinessFields` supplies the corresponding repeatable editor definitions and converts stored field values. Empty or missing hours are omitted.
+- **Code:** `src/SchemaTools/LocalBusinessStructure.php`, `src/SchemaTools/SchemaNodes.php`, `src/FieldStructures/LocalBusinessFields.php`. See [Local Business structures](docs/schema-structures.md#local-business).
 
 ### Schema structures
 - **Does:** each plugin declares the schema structures it owns (which pages, which types, which modes); every structure ships on in its default mode, Core prints the enabled ones in the page's schema block, keeps each structure's mode, and gives every plugin the same Schema panel with live previews and validator links, plus `wp hexa schema`.

@@ -1,3 +1,24 @@
+## 3.67.7 - 2026-11-29
+
+- Omit empty Elementor shortcode widgets for tags registered by their owning plugins.
+
+## 3.67.6 - 2026-11-29
+
+- Keep source IDs stable when addresses change, bind new and existing posts through one transactional WordPress metadata path, and log each failed or skipped item.
+
+## 3.67.5 - 2026-11-29
+
+- Add a reusable WordPress import engine and local and RSS adapters.
+
+## 3.67.4 - 2026-11-26
+
+- Accept business records with missing or empty optional opening hours.
+
+## 3.67.3 - 2026-11-26
+
+- Add default-off Local Business schema and reusable native fields, including LocalBusiness subtypes, optional price ranges and opening hours on mapped pages.
+- Let a Core relationship field explicitly include all page choices without changing the normal field limit.
+
 ## 3.67.2 - 2026-11-21
 
 - Restore the legacy WordPress REST field property for Core-managed groups with REST exposure enabled.
