@@ -1,3 +1,7 @@
+# 13.75.2 - 2026-12-01
+
+- Bundle Hexa WP Core 3.69.2 with working native host tab links and preserved AJAX tab switching.
+
 # 13.75.1 - 2026-12-01
 
 - Bundle Hexa WP Core 3.69.1, which keeps the dark sign-in card's title, spacing and links intact inside page-content templates.

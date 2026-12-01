@@ -9,6 +9,8 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ## Features
 
+- Bundles Hexa WP Core 3.69.2. Host tabs without an AJAX action follow their links. Base Tools continues to switch its dashboard tabs in place.
+
 - Restores the WordPress REST fields declared by managed field groups through Hexa WP Core.
 
 - Owns Organization registration and its settings independently of feature plugins. Existing Organization values are copied once from the active SFPF configuration.
