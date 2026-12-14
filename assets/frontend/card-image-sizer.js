@@ -1,7 +1,9 @@
+// Update the responsive file candidates for explicitly tagged Elementor heroes.
 (() => {
   'use strict';
   const tracked = new WeakSet();
   const visible = new WeakSet();
+  // Retain the measured 1x and 2x hero candidates for the current slot.
   function updateHero(image, width) {
     const cap = Math.min(2560, Number(image.dataset.hwsHeroMax) || 2560);
     const quantize = value => Math.max(8, Math.floor(Math.min(cap, value) / 8) * 8);
@@ -18,27 +20,19 @@
     const fallback = endpoint(widths[0]);
     if (image.getAttribute('src') !== fallback) image.src = fallback;
   }
+  // Measure only a hero that has come into or near the viewport.
   function update(image) {
     if (!visible.has(image)) return;
     const width = image.getBoundingClientRect().width;
-    if (width < 1) return;
-    if (image.dataset.hwsHeroEndpoint) { updateHero(image, width); return; }
-    const pixels = Math.min(768, Math.max(8, Math.floor(width * Math.min(2, window.devicePixelRatio || 1) / 8) * 8));
-    // WordPress/optimizers may enrich cached markup after the widget renders.
-    image.removeAttribute('srcset');
-    image.removeAttribute('sizes');
-    if (image.dataset.hwsCardPixels === String(pixels)) return;
-    const url = new URL(image.dataset.hwsCardEndpoint, document.baseURI);
-    url.searchParams.set('hws_w', String(pixels));
-    image.dataset.hwsCardPixels = String(pixels);
-    image.src = url.href;
+    if (width >= 1) updateHero(image, width);
   }
   const sizes = 'ResizeObserver' in window ? new ResizeObserver(entries => entries.forEach(entry => update(entry.target))) : null;
   const viewport = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(entry => {
     if (entry.isIntersecting) { visible.add(entry.target); update(entry.target); }
   }), {rootMargin: '300px'}) : null;
+  // Observe tagged heroes, including ones inserted after the initial page render.
   function discover(root = document) {
-    root.querySelectorAll('img[data-hws-card-endpoint], img[data-hws-hero-endpoint]').forEach(image => {
+    root.querySelectorAll('img[data-hws-hero-endpoint]').forEach(image => {
       if (tracked.has(image)) return;
       tracked.add(image);
       if (sizes) sizes.observe(image);
@@ -47,7 +41,7 @@
     });
   }
   discover();
-  window.addEventListener('resize', () => document.querySelectorAll('img[data-hws-card-endpoint], img[data-hws-hero-endpoint]').forEach(update), {passive: true});
+  window.addEventListener('resize', () => document.querySelectorAll('img[data-hws-hero-endpoint]').forEach(update), {passive: true});
   new MutationObserver(records => {
     if (records.some(record => record.addedNodes.length)) discover();
   }).observe(document.documentElement, {childList: true, subtree: true});

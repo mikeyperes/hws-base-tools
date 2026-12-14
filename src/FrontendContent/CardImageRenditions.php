@@ -10,76 +10,71 @@ defined( 'ABSPATH' ) || exit;
  * Responsive WordPress card photos, without changing a publication's layout.
  */
 final class CardImageRenditions implements ModuleInterface {
-    public const SIZE = 'hws-card';
-    /** A loop card never needs a copy wider than medium_large, even on a sharp screen. */
-    public const MAX_CANDIDATE = 768;
+    private const LIST_WIDGETS = [ 'loop-grid', 'loop-carousel', 'posts', 'archive-posts' ];
+    private const PROFILE_SLOT = '45.5px';
+    public const PROFILE_WIDTH = 72;
 
     /** @var array<int,array<string,float>> Per document: element ID => nearest boxed ancestor width (0 when none). */
     private static array $boxed = [];
 
+    /** Register the card sizes, limit the WebP writer to those sizes, and attach frontend delivery. */
     public function register(): void {
         ( new CardImageDelivery() )->register();
         if ( did_action( 'after_setup_theme' ) ) {
-            self::register_size();
+            self::register_sizes();
         } else {
-            add_action( 'after_setup_theme', [ self::class, 'register_size' ], 20 );
+            add_action( 'after_setup_theme', [ self::class, 'register_sizes' ], 20 );
         }
-        add_filter( 'image_size_names_choose', [ self::class, 'size_label' ] );
-        add_filter( 'elementor/widget/render_content', [ self::class, 'card_sizes' ], 100, 2 );
+        add_filter( 'image_size_names_choose', [ self::class, 'size_labels' ] );
+        add_filter( 'intermediate_image_sizes_advanced', [ CardImageFiles::class, 'skip_default_formats' ] );
+        add_filter( 'wp_generate_attachment_metadata', [ CardImageFiles::class, 'generate' ], 10, 2 );
     }
 
-    public static function register_size(): void {
-        // Preserve the source ratio so this becomes a candidate in medium srcsets.
-        // WordPress's image editor never enlarges a source smaller than 600px.
-        add_image_size( self::SIZE, 600, 0, false );
+    /** Declare the two proportional card sizes to WordPress and Elementor. */
+    public static function register_sizes(): void {
+        foreach ( CardImageFiles::SIZES as $name => $width ) {
+            add_image_size( $name, $width, 0, false );
+        }
     }
 
-    public static function size_label( array $sizes ): array {
-        $sizes[ self::SIZE ] = __( 'Card (600px)', 'hws-base-tools' );
+    /** Keep existing hws-card selections usable and label both available sizes. */
+    public static function size_labels( array $sizes ): array {
+        foreach ( CardImageFiles::SIZES as $name => $width ) {
+            $sizes[ $name ] = sprintf( __( 'Card (%dpx)', 'hws-base-tools' ), $width );
+        }
         return $sizes;
     }
 
-    /**
-     * Work at the list widget boundary, including cached loop-item HTML.
-     * Only card-sized WordPress images participate; heroes and avatars keep
-     * their own rendition and markup.
-     *
-     * @param object $widget Elementor widget.
-     */
-    public static function card_sizes( string $html, $widget ): string {
-        if ( ! is_object( $widget ) || ! method_exists( $widget, 'get_name' )
-            || ! in_array( $widget->get_name(), [ 'loop-grid', 'loop-carousel', 'posts', 'archive-posts' ], true )
-            || ! class_exists( '\\WP_HTML_Tag_Processor' ) ) {
-            return $html;
-        }
+    /** Transform list widget HTML, including content from Elementor's loop item cache. */
+    public static function is_list( string $name ): bool {
+        return in_array( $name, self::LIST_WIDGETS, true );
+    }
 
-        $settings = $widget->get_settings_for_display();
-        $sizes = self::sizes( $settings, self::boxed_width( $widget ) );
-        $sizes = (string) apply_filters( 'hws_base_tools_card_image_sizes', $sizes, $widget );
-        $tags = new \WP_HTML_Tag_Processor( $html );
-        while ( $tags->next_tag( 'IMG' ) ) {
-            if ( ! $tags->has_class( 'attachment-medium' ) && ! $tags->has_class( 'attachment-' . self::SIZE ) ) {
-                continue;
-            }
-            if ( ! $tags->get_attribute( 'srcset' ) && ! $tags->get_attribute( 'data-srcset' ) ) {
-                continue;
-            }
-            // "auto" is only valid on a natively lazy image. A browser that sees it on any other image (one an
-            // optimizer lazy-loads by script, or an eager one) can pick the largest file, so it is added only
-            // when the image already carries loading="lazy".
-            $value = 'lazy' === strtolower( (string) $tags->get_attribute( 'loading' ) ) ? 'auto, ' . $sizes : $sizes;
-            foreach ( [ 'srcset', 'data-srcset' ] as $attr ) {
-                $set = $tags->get_attribute( $attr );
-                if ( is_string( $set ) && '' !== $set ) {
-                    $tags->set_attribute( $attr, self::cap_srcset( $set ) );
-                }
-            }
-            $tags->set_attribute( 'sizes', $value );
-            if ( null !== $tags->get_attribute( 'data-sizes' ) ) {
-                $tags->set_attribute( 'data-sizes', $value );
-            }
+    /** Recognize the existing compact profile grid whose image box is fixed independently of its columns. */
+    public static function is_profile_grid( array $settings ): bool {
+        return (bool) preg_match( '/(?:^|\s)rr-profile-grid(?:\s|$)/', (string) ( $settings['_css_classes'] ?? '' ) );
+    }
+
+    /**
+     * Declare the CSS slot before the browser selects a file.
+     *
+     * Summary: take the slot from Elementor geometry, including the existing publication grid CSS contract.
+     * Issue: the previous column estimate omitted the story grid's responsive shell padding.
+     * Solution: use the grid's declared shell width and gutters for its class, and keep the existing
+     * filter for sites whose custom CSS supplies different geometry.
+     */
+    public static function widget_sizes( $widget, array $settings, bool $profile ): string {
+        if ( $profile ) {
+            $sizes = self::PROFILE_SLOT;
+        } elseif ( preg_match( '/(?:^|\s)rr-category-grid(?:\s|$)/', (string) ( $settings['_css_classes'] ?? '' ) ) ) {
+            // Match the existing 1200px shell, 24px column gap and 32/24/16px side padding.
+            $sizes = '(max-width: 767px) calc(100vw - 32px), '
+                . '(max-width: 1024px) calc((100vw - 72px) / 2), '
+                . 'min(384px, calc((100vw - 112px) / 3))';
+        } else {
+            $sizes = self::sizes( $settings, self::boxed_width( $widget ) );
         }
-        return $tags->get_updated_html();
+        return (string) apply_filters( 'hws_base_tools_card_image_sizes', $sizes, $widget );
     }
 
     /**
@@ -130,11 +125,13 @@ final class CardImageRenditions implements ModuleInterface {
         return implode( ', ', array_column( $parts, 'value' ) ) . ( $parts ? ', ' : '' ) . $desktop;
     }
 
+    /** Read an Elementor pixel gap and keep the inherited gap for other units. */
     private static function gap( $value, float $fallback ): float {
         return is_array( $value ) && 'px' === ( $value['unit'] ?? 'px' ) && is_numeric( $value['size'] ?? null )
             ? max( 0, (float) $value['size'] ) : $fallback;
     }
 
+    /** Express a column's available width after its share of the gaps. */
     private static function slot( int $columns, float $gap, float $boxed_width ): string {
         $spacing = $gap * ( $columns - 1 );
         $viewport = 'calc((100vw - ' . $spacing . 'px) / ' . $columns . ')';
@@ -167,6 +164,8 @@ final class CardImageRenditions implements ModuleInterface {
     }
 
     /**
+     * Carry each boxed width through its descendants for lookup by widget ID.
+     *
      * @param array<int,array<string,mixed>> $elements
      * @param array<string,float> $map
      */
@@ -186,21 +185,5 @@ final class CardImageRenditions implements ModuleInterface {
             $map[ (string) ( $element['id'] ?? '' ) ] = $own;
             self::map_boxed( (array) ( $element['elements'] ?? [] ), $own, $map );
         }
-    }
-
-    /** Drop candidates wider than MAX_CANDIDATE, keeping the smallest when every one is wider. */
-    public static function cap_srcset( string $srcset ): string {
-        $keep = [];
-        $smallest = null;
-        foreach ( array_filter( array_map( 'trim', explode( ',', $srcset ) ) ) as $candidate ) {
-            $width = preg_match( '/\s(\d+)w$/', $candidate, $m ) ? (int) $m[1] : 0;
-            if ( null === $smallest || ( $width && $width < $smallest[1] ) ) {
-                $smallest = [ $candidate, $width ];
-            }
-            if ( ! $width || $width <= self::MAX_CANDIDATE ) {
-                $keep[] = $candidate;
-            }
-        }
-        return implode( ', ', $keep ?: ( $smallest ? [ $smallest[0] ] : [] ) );
     }
 }

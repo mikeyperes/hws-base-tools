@@ -4,23 +4,26 @@ namespace HWS\BaseTools\FrontendContent;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Deliver external loop photos and Elementor byline avatars at their actual slot size. */
+/** Render static card photos and preserve the opted-in hero and byline avatar delivery paths. */
 final class CardImageDelivery {
     private const QUERY = 'hws_card_image';
-    private const MAX_WIDTH = 768;
+    private const AVATAR_MAX_WIDTH = 768;
     private const HERO_MAX_WIDTH = 2560;
     private const PLACEHOLDER = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/%3E';
 
+    /** Register the Elementor filter and the retained measured hero route. */
     public function register(): void {
         add_filter( 'wp_img_tag_add_srcset_and_sizes_attr', [ $this, 'automatic_srcset' ], 110, 2 );
         add_action( 'template_redirect', [ $this, 'deliver' ], 0 );
         add_filter( 'elementor/widget/render_content', [ $this, 'render' ], 110, 2 );
     }
 
+    /** Leave responsive candidate selection for marked heroes to their existing observer. */
     public function automatic_srcset( $add, string $image ): bool {
-        return ( str_contains( $image, 'data-hws-card-endpoint=' ) || str_contains( $image, 'data-hws-hero-endpoint=' ) ) ? false : (bool) $add;
+        return str_contains( $image, 'data-hws-hero-endpoint=' ) ? false : (bool) $add;
     }
 
+    /** Apply the rendition policy appropriate to the widget being rendered. */
     public function render( string $html, $widget ): string {
         if ( is_admin() || ! is_object( $widget ) || ! method_exists( $widget, 'get_name' )
             || ! class_exists( '\\WP_HTML_Tag_Processor' ) ) {
@@ -34,44 +37,84 @@ final class CardImageDelivery {
         if ( 'post-info' === $name ) {
             return $this->avatars( $html, (array) $widget->get_settings_for_display() );
         }
-        if ( ! in_array( $name, [ 'loop-grid', 'loop-carousel', 'posts', 'archive-posts' ], true ) ) {
+        if ( ! CardImageRenditions::is_list( $name ) ) {
             return $html;
         }
+        return $this->cards( $html, $widget, $settings );
+    }
+
+    /**
+     * Summary: write the actual WebP file addresses into each loop photo.
+     * Issue: cards were blank while JavaScript waited on signed WordPress redirects.
+     * Solution: use a bounded srcset in the widget HTML so native image loading starts with the page.
+     */
+    private function cards( string $html, $widget, array $settings ): string {
+        $profile = CardImageRenditions::is_profile_grid( $settings );
+        $sizes = CardImageRenditions::widget_sizes( $widget, $settings, $profile );
         $tags = new \WP_HTML_Tag_Processor( $html );
-        $changed = false;
         while ( $tags->next_tag( 'IMG' ) ) {
-            if ( $tags->get_attribute( 'data-hws-card-endpoint' ) || $tags->get_attribute( 'data-hws-hero-endpoint' ) || $tags->has_class( 'elementor-avatar' ) ) {
+            if ( $tags->get_attribute( 'data-hws-hero-endpoint' ) || $tags->has_class( 'elementor-avatar' ) ) {
                 continue;
             }
             $class = (string) $tags->get_attribute( 'class' );
-            if ( ! preg_match( '/(?:^|\s)(?:attachment|size)-(?:thumbnail|medium|medium_large|hws-card)(?:\s|$)/', $class ) ) {
+            if ( ! preg_match( '/(?:^|\s)(?:attachment|size)-(?:thumbnail|medium|medium_large|hws-card(?:-small)?)(?:\s|$)/', $class ) ) {
                 continue;
             }
-            $source = (string) ( $tags->get_attribute( 'data-src' ) ?: $tags->get_attribute( 'src' ) );
-            // A supplied srcset may describe a full source as a smaller rendition.
-            // Use the attachment's source for quality, but deliver only the measured pixels.
-            if ( preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', $class, $match ) ) {
-                $original = wp_get_original_image_url( (int) $match[1] );
-                if ( is_string( $original ) && $this->valid_source( $original ) ) {
-                    $source = $original;
-                }
-            }
-            if ( ! $this->valid_source( $source ) ) {
+
+            $id = preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', $class, $match ) ? (int) $match[1] : 0;
+            $source = (string) ( $tags->get_attribute( 'data-src' ) ?: $tags->get_attribute( 'data-lazy-src' ) ?: $tags->get_attribute( 'src' ) );
+            $candidates = $this->card_candidates( $id, $source, $profile );
+            if ( ! $candidates ) {
                 continue;
             }
-            $tags->set_attribute( 'data-hws-card-endpoint', $this->endpoint( $source ) );
-            $tags->set_attribute( 'src', self::PLACEHOLDER );
-            foreach ( [ 'srcset', 'sizes', 'data-src', 'data-srcset', 'data-sizes', 'data-lazy-src', 'data-lazy-srcset' ] as $attribute ) {
+
+            $srcset = [];
+            foreach ( $candidates as $width => $url ) {
+                $srcset[] = $url . ' ' . $width . 'w';
+            }
+            $tags->set_attribute( 'src', reset( $candidates ) );
+            $tags->set_attribute( 'srcset', implode( ', ', $srcset ) );
+            $tags->set_attribute( 'sizes', $sizes );
+            foreach ( [ 'data-hws-card-endpoint', 'data-src', 'data-srcset', 'data-sizes', 'data-lazy-src', 'data-lazy-srcset', 'data-lazy-sizes' ] as $attribute ) {
                 $tags->remove_attribute( $attribute );
             }
+            // Leave native loading intact and opt out of optimizers that substitute another placeholder.
             $tags->set_attribute( 'data-no-lazy', '1' );
             $tags->add_class( 'skip-lazy' );
-            $changed = true;
-        }
-        if ( $changed || str_contains( $html, 'data-hws-card-endpoint' ) ) {
-            wp_enqueue_script( 'hws-card-image-delivery', plugins_url( 'assets/frontend/card-image-sizer.js', HWS_BASE_TOOLS_CANONICAL_PLUGIN_FILE ), [], \HWS\BaseTools\PluginRuntime\PluginMetadata::VERSION, true );
         }
         return $tags->get_updated_html();
+    }
+
+    /** Prefer attachment WebPs; use the source-keyed static cache for external and unbackfilled photos. */
+    private function card_candidates( int $id, string $source, bool $profile ): array {
+        $widths = $profile ? [ CardImageRenditions::PROFILE_WIDTH ] : array_values( CardImageFiles::SIZES );
+        $candidates = $profile ? [] : CardImageFiles::candidates( $id );
+        if ( count( $candidates ) === count( $widths ) || ( $candidates && max( array_keys( $candidates ) ) < min( $widths ) ) ) {
+            return $candidates;
+        }
+        $original = $id ? wp_get_original_image_url( $id ) : false;
+        if ( $original && $this->local_file( $original ) ) {
+            $source = $original;
+        }
+        if ( ! $this->local_file( $source ) && ! $this->valid_source( $source ) ) {
+            return $candidates;
+        }
+        foreach ( $widths as $width ) {
+            if ( isset( $candidates[ $width ] ) ) {
+                continue;
+            }
+            $url = $this->rendition( $source, $width, true );
+            $path = ! is_wp_error( $url ) ? $this->local_file( $url ) : '';
+            $dimensions = $path ? wp_getimagesize( $path ) : false;
+            if ( $dimensions && $dimensions[0] <= $width ) {
+                $candidates[ (int) $dimensions[0] ] ??= $url;
+                if ( $dimensions[0] < $width ) {
+                    break; // The source is already smaller than this target.
+                }
+            }
+        }
+        ksort( $candidates, SORT_NUMERIC );
+        return $candidates;
     }
 
     /** Hero widgets opt into measured delivery without changing card limits. */
@@ -103,7 +146,7 @@ final class CardImageDelivery {
             if ( $dimensions ) {
                 $cap = min( $cap, (int) $dimensions[0] );
             }
-            $tags->set_attribute( 'data-hws-hero-endpoint', $this->endpoint( $source, self::HERO_MAX_WIDTH ) );
+            $tags->set_attribute( 'data-hws-hero-endpoint', $this->hero_endpoint( $source ) );
             $tags->set_attribute( 'data-hws-hero-max', (string) $cap );
             $tags->set_attribute( 'src', self::PLACEHOLDER );
             foreach ( [ 'srcset', 'sizes', 'data-src', 'data-srcset', 'data-sizes', 'data-lazy-src', 'data-lazy-srcset', 'data-lazy-sizes' ] as $attribute ) {
@@ -119,6 +162,7 @@ final class CardImageDelivery {
         return $tags->get_updated_html();
     }
 
+    /** Serve byline avatars through their existing box-specific file cache. */
     private function avatars( string $html, array $settings ): string {
         $widths = [];
         foreach ( (array) ( $settings['icon_list'] ?? [] ) as $item ) {
@@ -132,7 +176,7 @@ final class CardImageDelivery {
         if ( ! $widths ) {
             return $html;
         }
-        $pixels = min( self::MAX_WIDTH, min( $widths ) * 2 );
+        $pixels = min( self::AVATAR_MAX_WIDTH, min( $widths ) * 2 );
         $tags = new \WP_HTML_Tag_Processor( $html );
         while ( $tags->next_tag( 'IMG' ) ) {
             if ( ! $tags->has_class( 'elementor-avatar' ) ) {
@@ -158,31 +202,32 @@ final class CardImageDelivery {
         return $tags->get_updated_html();
     }
 
-    private function endpoint( string $source, int $cap = self::MAX_WIDTH ): string {
+    /** Sign the existing opted-in hero route with its fixed width limit. */
+    private function hero_endpoint( string $source ): string {
         $encoded = rtrim( strtr( base64_encode( $source ), '+/', '-_' ), '=' );
-        $payload = self::MAX_WIDTH === $cap ? $encoded : $encoded . ':' . $cap;
-        $args = [ self::QUERY => $encoded, 'sig' => hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) ) ];
-        if ( self::MAX_WIDTH !== $cap ) {
-            $args['cap'] = $cap;
-        }
-        return add_query_arg( $args, home_url( '/' ) );
+        return add_query_arg( [
+            self::QUERY => $encoded,
+            'sig' => hash_hmac( 'sha256', $encoded . ':' . self::HERO_MAX_WIDTH, wp_salt( 'auth' ) ),
+            'cap' => self::HERO_MAX_WIDTH,
+        ], home_url( '/' ) );
     }
 
+    /** Deliver only signed hero renditions; the previous card route is no longer accepted. */
     public function deliver(): void {
         if ( ! isset( $_GET[ self::QUERY ] ) ) {
             return;
         }
         $encoded = is_string( $_GET[ self::QUERY ] ) ? wp_unslash( $_GET[ self::QUERY ] ) : '';
         $signature = isset( $_GET['sig'] ) && is_string( $_GET['sig'] ) ? wp_unslash( $_GET['sig'] ) : '';
-        $cap = isset( $_GET['cap'] ) && is_scalar( $_GET['cap'] ) ? (int) $_GET['cap'] : self::MAX_WIDTH;
-        $payload = self::MAX_WIDTH === $cap ? $encoded : $encoded . ':' . $cap;
+        $cap = isset( $_GET['cap'] ) && is_scalar( $_GET['cap'] ) ? (int) $_GET['cap'] : 0;
+        $payload = $encoded . ':' . self::HERO_MAX_WIDTH;
         $source = base64_decode( strtr( $encoded, '-_', '+/' ), true );
-        if ( ! in_array( $cap, [ self::MAX_WIDTH, self::HERO_MAX_WIDTH ], true ) || ! $source || ! hash_equals( hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) ), $signature ) || ! $this->valid_source( $source ) ) {
+        if ( self::HERO_MAX_WIDTH !== $cap || ! $source || ! hash_equals( hash_hmac( 'sha256', $payload, wp_salt( 'auth' ) ), $signature ) || ! $this->valid_source( $source ) ) {
             status_header( 400 );
             exit;
         }
         // Round down, never up: even a 2x screen must stay at or below twice the slot.
-        $width = min( $cap, max( 8, (int) ( $_GET['hws_w'] ?? 0 ) ) );
+        $width = min( self::HERO_MAX_WIDTH, max( 8, (int) ( $_GET['hws_w'] ?? 0 ) ) );
         $width -= $width % 8;
         $url = $this->rendition( $source, $width );
         if ( is_wp_error( $url ) ) {
@@ -193,6 +238,7 @@ final class CardImageDelivery {
         exit;
     }
 
+    /** Use WordPress's URL policy for external sources and their redirects. */
     private function valid_source( string $url ): bool {
         return in_array( strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) ), [ 'http', 'https' ], true )
             && (bool) wp_http_validate_url( $url );
@@ -212,14 +258,14 @@ final class CardImageDelivery {
     }
 
     /** A source-keyed image cache, not an attachment/post migration or an open proxy. */
-    private function rendition( string $source, int $width ) {
+    private function rendition( string $source, int $width, bool $card = false ) {
         $uploads = wp_upload_dir();
         if ( ! empty( $uploads['error'] ) ) {
             return new \WP_Error( 'hws_card_uploads', 'Image cache is unavailable.' );
         }
         $local = $this->local_file( $source );
         $key = hash( 'sha256', $source . ( $local ? ':' . filemtime( $local ) : '' ) );
-        $relative = 'hws-card-renditions/' . substr( $key, 0, 32 );
+        $relative = ( $card ? 'hws-loop-images/' : 'hws-card-renditions/' ) . substr( $key, 0, 32 );
         $directory = trailingslashit( $uploads['basedir'] ) . $relative;
         $file = $directory . '/image-' . $width . '.webp';
         $url = trailingslashit( $uploads['baseurl'] ) . $relative . '/image-' . $width . '.webp';
@@ -229,6 +275,28 @@ final class CardImageDelivery {
         if ( ! wp_mkdir_p( $directory ) ) {
             return new \WP_Error( 'hws_card_cache', 'Image cache cannot be created.' );
         }
+        if ( ! $card ) {
+            return $this->build_rendition( $source, $local, $directory, $file, $url, $width );
+        }
+
+        // Serialize first builds of a source so both widths share one downloaded copy.
+        $lock = fopen( $directory . '/.build.lock', 'c' );
+        if ( ! $lock ) {
+            return new \WP_Error( 'hws_card_lock', 'Image cache could not be locked.' );
+        }
+        try {
+            if ( ! flock( $lock, LOCK_EX ) ) {
+                return new \WP_Error( 'hws_card_lock', 'Image cache could not be locked.' );
+            }
+            clearstatcache( true, $file );
+            return is_file( $file ) ? $url : $this->build_rendition( $source, $local, $directory, $file, $url, $width );
+        } finally {
+            fclose( $lock );
+        }
+    }
+
+    /** Fetch an external source once and save a proportional WebP without upscaling. */
+    private function build_rendition( string $source, string $local, string $directory, string $file, string $url, int $width ) {
         require_once ABSPATH . 'wp-admin/includes/image.php';
         require_once ABSPATH . 'wp-admin/includes/file.php';
         $original = $local ?: $directory . '/source';
@@ -255,15 +323,7 @@ final class CardImageDelivery {
                 return $resized;
             }
         }
-        $temporary = $file . '.' . wp_generate_uuid4() . '.webp';
-        $saved = $editor->save( $temporary, 'image/webp' );
-        if ( is_wp_error( $saved ) ) {
-            return $saved;
-        }
-        if ( ! rename( $saved['path'], $file ) ) {
-            wp_delete_file( $saved['path'] );
-            return new \WP_Error( 'hws_card_save', 'Image rendition could not be saved.' );
-        }
-        return $url;
+        $saved = CardImageFiles::save_webp( $editor, $file );
+        return is_wp_error( $saved ) ? $saved : $url;
     }
 }

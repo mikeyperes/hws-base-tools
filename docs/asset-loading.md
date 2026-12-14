@@ -85,18 +85,13 @@ Turnstile script loads only when the shortcode has an inherited Turnstile widget
 ## Editorial surfaces
 No styles or scripts are enqueued by EditorialSurfaces or TermMetadata. Explicit shortcodes render unstyled markup only. Admin form uses existing WordPress controls on the SEO tab.
 
-## Measured card image delivery (13.59.3)
+## Static card image delivery (13.75.3)
 
-Before: responsive card renditions loaded no frontend asset. After: one deferred
-`hws-card-image-delivery` script loads only when an Elementor Loop Grid, Loop
-Carousel, Posts or Archive Posts widget renders measured card-photo delivery
-markup, including replayed cached markup. A homepage, article or ordinary page
-without such a list loads no new asset; the plugin's admin screens load none.
-Author-avatar resizing is server-side and adds no script. Existing frontend
-styles and all admin assets are unchanged.
-
-Shared heading placements register Elementor controls and a field shortcode only; no CSS or JavaScript assets are added. The saved Elementor template owns its scoped styling.
-
+Before this release, Elementor Loop Grid, Loop Carousel, Posts and Archive
+Posts could enqueue `hws-card-image-delivery` to resolve each card photo.
+Card lists now declare static WebP candidates in their HTML and enqueue no
+asset. The existing script is scoped to pages with an explicitly tagged hero.
+The change introduces no CSS or admin assets.
 
 ## Scroll to top
 
@@ -119,7 +114,7 @@ Before and after: the homepage, an article and any selected public page load the
 
 ## Measured hero delivery
 
-The existing `hws-card-image-delivery` script also loads when an Elementor widget explicitly carries `hws-fi-hero`, including cached widget markup. It measures that image for responsive delivery; it adds no CSS. Untagged pages without measured cards do not load it.
+The existing `hws-card-image-delivery` script also loads when an Elementor widget explicitly carries `hws-fi-hero`, including cached widget markup. It measures that image for responsive delivery; it adds no CSS. Pages without a tagged hero do not load it.
 
 ## Dark branded login
 

@@ -271,7 +271,7 @@ Collects email signups into one or more newsletters stored on the site. It never
 
 ### Featured image orientation
 - **Does:** heroes are designed for a landscape featured photo. When a story's featured photo is portrait or square, it is marked with its shape (`hws-fi-landscape`, `hws-fi-portrait`, `hws-fi-square`, from the photo's saved width and height) and the hero shows it whole on a soft backdrop inside the same box instead of zooming in and cutting it. Landscape photos fill the box. On phones a portrait box turns 4:5, capped at 70% of the screen height. No script.
-- **Delivery:** tagged hero widgets use measured responsive WebP candidates up to 2560px (bounded by the source), with actual CSS box widths in `sizes`. Cards retain their 768px limit. See [hero delivery](docs/card-image-renditions.md#responsive-heroes).
+- **Delivery:** tagged hero widgets use measured responsive WebP candidates up to 2560px (bounded by the source), with actual CSS box widths in `sizes`. Story cards use their own 570px ceiling. See [hero delivery](docs/card-image-renditions.md#responsive-heroes).
 - **Markup:** the aspect box, full-width image link, and portrait/square fallbacks support both Elementor widget containers and optimized Image widgets without a container.
 - **Use:** add the CSS class `hws-fi-hero` to the hero's Image widget (16:9 box), plus `hws-fi-hero--3x2` for a 3:2 box. Optional variables: `--hws-fi-focus` (photo focus point), `--hws-fi-backdrop` (fallback backdrop).
 - **Settings:** Site & Brand → Featured Image Orientation: one switch for the front page and one for each content type whose single page shows a featured image. All are on by default; nothing changes until a hero carries `hws-fi-hero`.
@@ -283,11 +283,11 @@ Collects email signups into one or more newsletters stored on the site. It never
 - **Code:** `src/ContentTypes/SharedContentTypes.php`.
 
 ### Responsive card photo renditions
-- **Does:** registers the uncropped 600px `hws-card` rendition. WordPress includes it in compatible responsive image candidates without enlarging small originals. Elementor Loop Grid, Loop Carousel, Posts and Archive Posts widgets derive medium-card `sizes` from their own columns, gaps, breakpoints and nearest boxed container (read from the page's saved Elementor layout), and offer no copy wider than 768px; native lazy images also use automatic slot sizing. No publication-specific classes or layout changes are needed. Card photos, including external files, inaccurate srcsets and orientation-marked images, use a signed, cached resizing route; the card delivery script measures each visible slot and requests no more than its actual width times the screen density (capped at 2x and 768px). Elementor Post Info author avatars use cached renditions at twice the configured pixel box instead of Elementor's fixed 96px request. Source files and attachment/post assignments are preserved.
-- **Use:** keep `medium` for desktop card boxes up to 360px, or `medium_large` for wider lead cards. Run `wp media regenerate --image_size=hws-card --only-missing --skip-delete --yes` once for existing attachments. New uploads generate it automatically.
-- **Extend:** `hws_base_tools_card_image_sizes` accepts the calculated sizes and Elementor list widget for layouts that override native grid geometry.
+- **Does:** registers proportional 400px and 570px WebP copies for story cards. Elementor Loop Grid, Loop Carousel, Posts and Archive Posts put static `src`, `srcset` and breakpoint-aware `sizes` in the HTML. External photos get reusable static files from the same render path. The compact profile grid uses a 72px WebP in its 45.5px photo slot. Existing photo links, crop, loading attributes and originals stay intact.
+- **Where:** card-sized images in Elementor lists. WordPress makes the copies on upload and existing attachments can be backfilled independently.
+- **Assets:** cards require no browser script. Opted-in heroes retain their measuring script and byline avatars retain their existing server-side cache.
 - **Details:** [Card image renditions](docs/card-image-renditions.md).
-- **Code:** `src/FrontendContent/CardImageRenditions.php`, `src/FrontendContent/CardImageDelivery.php`, `assets/frontend/card-image-sizer.js`.
+- **Code:** `src/FrontendContent/CardImageRenditions.php`, `src/FrontendContent/CardImageDelivery.php`, `src/FrontendContent/CardImageFiles.php`.
 
 
 ### Hidden admin access message
@@ -660,6 +660,9 @@ php tests/run.php
 The bundled Core `VERSION`, `PACKAGE_HASH`, executable source, and root `HEXA_PLUGIN_CORE_LIBRARY.md` must match the canonical Core repository exactly.
 
 ## Changelog
+
+### 13.75.3
+- Serve ready-made 400px and 570px WebP story photos directly in Elementor card HTML, plus 72px WebP photos in the compact profile grid. Remove the card lookup and client-side sizing while preserving opted-in hero and byline avatar delivery.
 
 ### 13.74.14
 - Add per-shortcode article-body progress with `target` and optional `offset_target` CSS selectors. Existing page progress remains unchanged.
