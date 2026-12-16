@@ -1,3 +1,7 @@
+# 13.75.4 - 2026-12-16
+
+- Refresh and warm the LiteSpeed front-page cache in the background after relevant Elementor Loop Grid post changes on opted-in sites.
+
 # 13.75.2 - 2026-12-01
 
 - Bundle Hexa WP Core 3.69.2 with working native host tab links and preserved AJAX tab switching.

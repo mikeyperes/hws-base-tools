@@ -9,6 +9,8 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ## Features
 
+- Opted-in Elementor front pages refresh their public LiteSpeed desktop and mobile cache after relevant post changes.
+
 - Bundles Hexa WP Core 3.69.2. Host tabs without an AJAX action follow their links. Base Tools continues to switch its dashboard tabs in place.
 
 - Restores the WordPress REST fields declared by managed field groups through Hexa WP Core.

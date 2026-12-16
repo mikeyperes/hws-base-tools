@@ -17,6 +17,7 @@ final class LiteSpeedModule implements ModuleInterface {
             return;
         }
         self::$registered = true;
+        FrontPageRefresh::register();
         add_action( 'init', [ self::class, 'register_ajax' ], 30 );
     }
 

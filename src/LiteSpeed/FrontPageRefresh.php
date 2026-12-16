@@ -1,0 +1,117 @@
+<?php
+
+namespace HWS\BaseTools\LiteSpeed;
+
+use WP_Post;
+
+/** Refreshes the public cache of opted-in Elementor front pages. */
+final class FrontPageRefresh {
+    public const POST_TYPES_OPTION = 'hws_litespeed_front_page_refresh_post_types';
+    public const EVENT = 'hws_litespeed_front_page_refresh';
+    public const RESULT_OPTION = 'hws_litespeed_front_page_refresh_result';
+
+    public static function register(): void {
+        add_action( 'wp_after_insert_post', [ self::class, 'post_saved' ], 20, 4 );
+        add_action( self::EVENT, [ self::class, 'refresh' ], 10, 2 );
+    }
+
+    public static function post_saved( int $post_id, WP_Post $post, bool $update, ?WP_Post $before ): void {
+        $types = get_option( self::POST_TYPES_OPTION, [] );
+        $front = (int) get_option( 'page_on_front' );
+        if ( ! $types || ! $front || 'page' !== get_option( 'show_on_front' )
+            || ( 'publish' !== $post->post_status && 'publish' !== $before?->post_status ) ) {
+            return;
+        }
+
+        $nodes = json_decode( (string) get_post_meta( $front, '_elementor_data', true ), true );
+        if ( ! is_array( $nodes ) ) {
+            return;
+        }
+        $fixed = false;
+        $dynamic = false;
+        while ( $nodes ) {
+            $node = array_pop( $nodes );
+            if ( ! empty( $node['elements'] ) ) {
+                array_push( $nodes, ...$node['elements'] );
+            }
+            if ( 'loop-grid' !== ( $node['widgetType'] ?? '' ) ) {
+                continue;
+            }
+            $settings = $node['settings'] ?? [];
+            $source = $settings['post_query_post_type'] ?? '';
+            $ids = array_map( 'intval', (array) ( $settings['post_query_posts_ids'] ?? [] ) );
+            $fixed = $fixed || ( 'by_id' === $source && in_array( $post_id, $ids, true ) );
+            $dynamic = $dynamic || ( $source === $post->post_type && in_array( $source, (array) $types, true ) );
+        }
+
+        if ( ! $fixed && ! $dynamic && $post_id !== $front ) {
+            return;
+        }
+        if ( $fixed ) {
+            // A cached Loop Grid can be embedded as HTML in the Elementor document cache.
+            delete_post_meta( $front, '_elementor_element_cache' );
+        }
+
+        $args = [ 1, true ];
+        if ( ! wp_next_scheduled( self::EVENT, $args ) ) {
+            wp_schedule_single_event( time(), self::EVENT, $args );
+        }
+        if ( ! wp_doing_cron() ) {
+            add_action( 'shutdown', [ self::class, 'start_background_job' ], PHP_INT_MAX );
+        }
+    }
+
+    public static function start_background_job(): void {
+        spawn_cron();
+    }
+
+    public static function refresh( int $attempt, bool $purge ): void {
+        if ( ! get_option( self::POST_TYPES_OPTION ) || ! class_exists( '\\LiteSpeed\\Core' ) ) {
+            return;
+        }
+
+        $url = home_url( '/' );
+        $result = [
+            'started_at' => gmdate( DATE_ATOM ),
+            'url' => $url,
+            'attempt' => $attempt,
+            'purged' => false,
+            'requests' => [],
+        ];
+        if ( $purge ) {
+            LiteSpeedPurge::url_quietly( $url );
+            $result['purged'] = \LiteSpeed\Core::kick_purge_queue();
+        }
+        $ready = ! $purge || $result['purged'];
+
+        if ( $ready ) {
+            $agents = [ 'desktop' => 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' ];
+            if ( get_option( 'litespeed.conf.cache-mobile' ) ) {
+                $agents['mobile'] = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36';
+            }
+            foreach ( $agents as $variant => $agent ) {
+                $started = microtime( true );
+                $response = wp_safe_remote_get( $url, [
+                    'timeout' => 30,
+                    'redirection' => 0,
+                    'user-agent' => $agent,
+                ] );
+                $status = (int) wp_remote_retrieve_response_code( $response );
+                $cache = strtolower( (string) wp_remote_retrieve_header( $response, 'x-litespeed-cache' ) );
+                $result['requests'][ $variant ] = [
+                    'status' => $status,
+                    'litespeed' => $cache,
+                    'seconds' => round( microtime( true ) - $started, 3 ),
+                ];
+                $ready = $ready && 200 === $status && in_array( $cache, [ 'miss', 'hit' ], true );
+            }
+        }
+
+        $result['finished_at'] = gmdate( DATE_ATOM );
+        $result['ready'] = $ready;
+        update_option( self::RESULT_OPTION, $result, false );
+        if ( ! $ready && $attempt < 3 ) {
+            wp_schedule_single_event( time() + 30, self::EVENT, [ $attempt + 1, $purge && ! $result['purged'] ] );
+        }
+    }
+}
