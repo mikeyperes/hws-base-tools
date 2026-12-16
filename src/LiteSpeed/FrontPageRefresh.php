@@ -71,6 +71,18 @@ final class FrontPageRefresh {
         }
 
         $url = home_url( '/' );
+        if ( $purge ) {
+            LiteSpeedPurge::url_quietly( $url );
+        }
+
+        // LiteSpeed consumes its cron purge queue on shutdown. Wait for that
+        // handler before requesting the replacement public cache entries.
+        add_action( 'shutdown', static function () use ( $attempt, $purge, $url ): void {
+            self::warm( $attempt, $purge, $url );
+        }, PHP_INT_MAX );
+    }
+
+    private static function warm( int $attempt, bool $purge, string $url ): void {
         $result = [
             'started_at' => gmdate( DATE_ATOM ),
             'url' => $url,
@@ -79,7 +91,6 @@ final class FrontPageRefresh {
             'requests' => [],
         ];
         if ( $purge ) {
-            LiteSpeedPurge::url_quietly( $url );
             $result['purged'] = \LiteSpeed\Core::kick_purge_queue();
         }
         $ready = ! $purge || $result['purged'];
@@ -90,20 +101,27 @@ final class FrontPageRefresh {
                 $agents['mobile'] = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36';
             }
             foreach ( $agents as $variant => $agent ) {
-                $started = microtime( true );
-                $response = wp_safe_remote_get( $url, [
-                    'timeout' => 30,
-                    'redirection' => 0,
-                    'user-agent' => $agent,
-                ] );
-                $status = (int) wp_remote_retrieve_response_code( $response );
-                $cache = strtolower( (string) wp_remote_retrieve_header( $response, 'x-litespeed-cache' ) );
-                $result['requests'][ $variant ] = [
-                    'status' => $status,
-                    'litespeed' => $cache,
-                    'seconds' => round( microtime( true ) - $started, 3 ),
-                ];
-                $ready = $ready && 200 === $status && in_array( $cache, [ 'miss', 'hit' ], true );
+                $requests = [];
+                for ( $check = 0; $check < 3; ++$check ) {
+                    $started = microtime( true );
+                    $response = wp_safe_remote_get( $url, [
+                        'timeout' => 20,
+                        'redirection' => 0,
+                        'user-agent' => $agent,
+                    ] );
+                    $status = (int) wp_remote_retrieve_response_code( $response );
+                    $cache = strtolower( (string) wp_remote_retrieve_header( $response, 'x-litespeed-cache' ) );
+                    $requests[] = [
+                        'status' => $status,
+                        'litespeed' => $cache,
+                        'seconds' => round( microtime( true ) - $started, 3 ),
+                    ];
+                    if ( 200 !== $status || ( 'hit' === $cache && $check > 0 ) ) {
+                        break;
+                    }
+                }
+                $result['requests'][ $variant ] = $requests;
+                $ready = $ready && 200 === $status && 'hit' === $cache;
             }
         }
 

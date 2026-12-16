@@ -1,3 +1,7 @@
+# 13.75.5 - 2026-12-16
+
+- Warm front-page variants after LiteSpeed delivers the cron purge and verify that a subsequent anonymous request hits the cache.
+
 # 13.75.4 - 2026-12-16
 
 - Refresh and warm the LiteSpeed front-page cache in the background after relevant Elementor Loop Grid post changes on opted-in sites.
