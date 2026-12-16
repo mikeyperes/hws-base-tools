@@ -1,3 +1,7 @@
+# 13.75.6 - 2026-12-16
+
+- Refresh after scheduled publications within the same background request so the next cron interval does not delay the homepage.
+
 # 13.75.5 - 2026-12-16
 
 - Warm front-page variants after LiteSpeed delivers the cron purge and verify that a subsequent anonymous request hits the cache.

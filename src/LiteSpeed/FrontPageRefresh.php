@@ -56,8 +56,20 @@ final class FrontPageRefresh {
         if ( ! wp_next_scheduled( self::EVENT, $args ) ) {
             wp_schedule_single_event( time(), self::EVENT, $args );
         }
-        if ( ! wp_doing_cron() ) {
-            add_action( 'shutdown', [ self::class, 'start_background_job' ], PHP_INT_MAX );
+        if ( wp_doing_cron() ) {
+            // A scheduled publication is already in a background request, but
+            // WordPress took its list of due events before this job was queued.
+            add_action( 'shutdown', [ self::class, 'run_after_scheduled_publish' ], PHP_INT_MAX - 1 );
+            return;
+        }
+        add_action( 'shutdown', [ self::class, 'start_background_job' ], PHP_INT_MAX );
+    }
+
+    public static function run_after_scheduled_publish(): void {
+        $args = [ 1, true ];
+        $scheduled = wp_get_scheduled_event( self::EVENT, $args );
+        if ( $scheduled && true === wp_unschedule_event( $scheduled->timestamp, self::EVENT, $args ) ) {
+            self::refresh( ...$args );
         }
     }
 
