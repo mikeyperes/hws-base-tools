@@ -50,12 +50,18 @@ final class CompanyFacts {
         if ( 'founders' === $field ) {
             return Founders::user_ids();
         }
-        $type  = (string) SiteIdentity::value( 'type' );
-        $value = null;
-        if ( 'company' === $type ) {
-            $value = SiteIdentity::value( 'company.' . $field );
-        } elseif ( 'person' === $type ) {
-            $value = SiteIdentity::value( 'person.' . ( self::PERSON_FIELDS[ $field ] ?? $field ) );
+        $identity = SiteIdentity::get();
+        $value    = null;
+        if ( 'company' === $identity['type'] ) {
+            $value = $identity['company'][ $field ] ?? null;
+        } elseif ( 'person' === $identity['type'] ) {
+            $value = $identity['person'][ self::PERSON_FIELDS[ $field ] ?? $field ] ?? null;
+            // Summary: Resolve shared site facts before using the website defaults.
+            // Issue: Website Identity stores these facts in the company group even on person sites.
+            // Solution: Fall back only for shared fields so company details cannot replace a person's profile.
+            if ( self::empty_value( $value ) && in_array( $field, [ 'mission', 'email', 'phone', 'headquarters_city', 'headquarters_address', 'headquarters_url' ], true ) ) {
+                $value = $identity['company'][ $field ] ?? null;
+            }
         }
         if ( ! self::empty_value( $value ) ) {
             return $value;
