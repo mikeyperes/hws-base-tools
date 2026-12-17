@@ -9,6 +9,8 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ## Features
 
+- Listing search stays hidden on empty author, category and tag archives and remains available while visitors refine a search.
+
 - Opted-in Elementor front pages refresh their public LiteSpeed desktop and mobile cache after relevant post changes.
 
 - Bundles Hexa WP Core 3.69.2. Host tabs without an AJAX action follow their links. Base Tools continues to switch its dashboard tabs in place.

@@ -1,3 +1,7 @@
+# 13.75.7 - 2026-12-17
+
+- Suppress the listing search form on empty author, category and tag archives until a search or filter is active.
+
 # 13.75.6 - 2026-12-16
 
 - Refresh after scheduled publications within the same background request so the next cron interval does not delay the homepage.

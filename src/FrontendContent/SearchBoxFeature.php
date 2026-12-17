@@ -3,6 +3,7 @@
 namespace HWS\BaseTools\FrontendContent;
 
 use Hexa\PluginCore\CoreContracts\ModuleInterface;
+use Hexa\PluginCore\Search\Search;
 use Hexa\PluginCore\Search\SearchBox;
 use Hexa\PluginCore\Search\SearchContext;
 use Hexa\PluginCore\Search\SearchRegistry;
@@ -198,7 +199,28 @@ final class SearchBoxFeature implements ModuleInterface {
             $options['hidden'] = SearchQueryFeature::marker_fields();
         }
 
-        return SearchBox::render( sanitize_key( (string) $attributes['profile'] ), $options );
+        $profile = sanitize_key( (string) $attributes['profile'] );
+        if ( self::PROFILE === $profile && self::empty_unfiltered_archive() ) {
+            return '';
+        }
+
+        return SearchBox::render( $profile, $options );
+    }
+
+    /** Hide the listing form only when its archive has no results before searching. */
+    private static function empty_unfiltered_archive(): bool {
+        global $wp_the_query;
+
+        if ( ! ( $wp_the_query instanceof \WP_Query )
+            || ! ( $wp_the_query->is_author() || $wp_the_query->is_category() || $wp_the_query->is_tag() )
+            || $wp_the_query->post_count > 0
+            || $wp_the_query->found_posts > 0 ) {
+            return false;
+        }
+
+        $state = Search::state( self::PROFILE );
+
+        return null !== $state && '' === $state['text'] && ! $state['active'];
     }
 
     /** @param array<string,mixed>|string $attributes */
