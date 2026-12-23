@@ -61,6 +61,8 @@ HexaPluginCorePackageRegistry::resolve();
 $hooks = [];
 
 require_once __DIR__ . '/bootstrap-fields.php';
+require_once dirname( __DIR__ ) . '/src/PluginRuntime/Autoloader.php';
+\HWS\BaseTools\PluginRuntime\Autoloader::register( dirname( __DIR__ ) . '/src' );
 require_once dirname( __DIR__ ) . '/src/ContentTypes/Organization/OrganizationContentType.php';
 require_once dirname( __DIR__ ) . '/src/Maintenance/BackupPluginBlocker.php';
 require_once dirname( __DIR__ ) . '/src/ContentTypes/SharedContentTypes.php';
@@ -83,8 +85,8 @@ $expect = static function ( bool $condition, string $message ) use ( &$failures 
 
 $definitions = SharedContentTypes::definitions();
 $expect(
-    array_keys( $definitions ) === [ 'team-member', 'testimonial', 'services' ],
-    'the existing Base Tools settings list is unchanged by the separate Organization provider'
+    array_keys( $definitions ) === [ 'team-member', 'testimonial', 'services', 'knowledge-base', 'faq' ],
+    'Base Tools owns five shared types and keeps Organization separate'
 );
 
 OrganizationContentType::register_type();
@@ -165,6 +167,10 @@ $expect(
 );
 
 foreach ( $definitions as $post_type => $definition ) {
+    if ( in_array( $post_type, [ 'knowledge-base', 'faq' ], true ) ) {
+        $expect( ! $definition['public'] && ! $definition['show_in_rest'] && $definition['show_ui'], $post_type . ' is editor-only by default' );
+        continue;
+    }
     $expect( true === $definition['public'], $post_type . ' is public' );
     $expect( true === $definition['show_in_rest'], $post_type . ' is REST-enabled' );
     $expect( in_array( 'custom-fields', $definition['supports'], true ), $post_type . ' preserves custom fields' );

@@ -15,6 +15,8 @@ final class SitemapTypes {
 
     public static function definitions(): array {
         return [
+            [ 'id' => 'post_type_knowledge-base', 'recommended' => static fn() => is_post_type_viewable( 'knowledge-base' ), 'why' => 'List Knowledge Base articles only when their public addresses are enabled.' ],
+            [ 'id' => 'post_type_faq', 'recommended' => static fn() => is_post_type_viewable( 'faq' ), 'why' => 'List public FAQ answers only when individual links are enabled.' ],
             [ 'id' => 'post_type_team-member', 'recommended' => static fn() => (bool) get_option( 'smp_enable_cpt_teammember', false ), 'why' => 'On when the Team Members content type is switched on.' ],
             [ 'id' => 'post_type_testimonial', 'recommended' => static fn() => (bool) get_option( 'enable_cpt_testimonial', false ), 'why' => 'On when the Testimonials content type is switched on.' ],
             [ 'id' => 'post_type_services', 'recommended' => static fn() => (bool) get_option( 'hws_enable_cpt_services', false ), 'why' => 'On when the Services content type is switched on.' ],

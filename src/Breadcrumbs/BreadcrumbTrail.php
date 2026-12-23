@@ -45,7 +45,9 @@ final class BreadcrumbTrail {
 
     public static function markup( array $settings, string $style = '' ): string {
         $style  = in_array( $style, BreadcrumbSettings::STYLES, true ) ? $style : (string) $settings['style'];
-        $crumbs = self::rank_math_markup();
+        $crumbs = is_singular( 'knowledge-base' ) && \HWS\BaseTools\Knowledge\KnowledgeSettings::on( 'breadcrumbs' )
+            ? self::items_markup( \HWS\BaseTools\Knowledge\KnowledgeArticle::trail( get_queried_object() ) )
+            : self::rank_math_markup();
         if ( '' === trim( $crumbs ) ) {
             $crumbs = self::fallback_markup();
         }
@@ -146,7 +148,7 @@ final class BreadcrumbTrail {
     }
 
     /** @param array<int,array{url:string,label:string}> $items */
-    private static function items_markup( array $items ): string {
+    public static function items_markup( array $items ): string {
         if ( count( $items ) < 2 ) {
             return '';
         }

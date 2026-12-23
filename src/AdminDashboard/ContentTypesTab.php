@@ -18,10 +18,12 @@ final class ContentTypesTab {
             SharedContentTypes::registry(),
             [
                 'title' => 'Custom Post Types',
-                'description' => 'HWS-owned shared content types. Organization fields and schema are extended by SMC; Knowledge Base and Resources are owned by SMP Publication.',
+                'description' => 'HWS-owned shared content types. Organization fields and schema are extended by SMC; HWS Base Tools owns Knowledge Base and FAQs. SMP Publication owns Resources.',
                 'persist_prefix' => 'hws',
             ]
         );
+
+        \HWS\BaseTools\Knowledge\KnowledgeSettings::render();
 
         echo ( new ContentTypeRenderer() )->render(
             OrganizationContentType::registry(),

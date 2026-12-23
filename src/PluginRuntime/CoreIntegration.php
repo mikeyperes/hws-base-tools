@@ -129,6 +129,8 @@ final class CoreIntegration {
             ->add_module( new \HWS\BaseTools\FrontendContent\LoopLeadFirstPage() )
             ->add_module( new \HWS\BaseTools\FrontendContent\FirstScreenImages() )
             ->add_module( SharedContentTypes::registry() )
+            ->add_module( new \Hexa\PluginCore\KnowledgeSources\KnowledgeSources() )
+            ->add_module( new \HWS\BaseTools\Knowledge\KnowledgeModule() )
             ->add_module( SharedAcfStructures::registry() )
             ->add_module( UserProfileGalleryDetails::module() )
             ->add_module( PrimaryEntityIntegration::module() )

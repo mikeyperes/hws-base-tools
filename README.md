@@ -5,9 +5,28 @@ Shared WordPress site configuration, administration, and operational tooling for
 > Feature base for HWS Skills. Read before building on this plugin; use or
 > extend these features instead of rebuilding them.
 
-**Purpose:** site-wide building blocks for Hexa-managed sites: brand assets, site values, team and testimonial content, reading progress, footer text and admin cleanup. **Admin:** WP Admin → HWS Base Tools (`admin.php?page=hws-base-tools`); feature switches are on its Features tab, each stored as an option of the same name. **Optional integration:** Elementor.
+**Purpose:** site-wide building blocks for Hexa-managed sites: brand assets, site values, team and testimonial content, reading progress, footer text and admin cleanup. **Admin:** WP Admin → Settings → Hexa Web Systems - Website Base Tool (`options-general.php?page=hws-core-tools`); feature switches are on its Features tab, each stored as an option of the same name. **Optional integration:** Elementor.
+
+## Design examples and styling
+
+[Knowledge Base and FAQ markup](docs/knowledge.md) · [Asset loading](docs/asset-loading.md)
 
 ## Features
+
+### Knowledge Base
+- **Does:** Edits reference articles, preserves existing article URLs and publication fields, and optionally groups articles by knowledge category with breadcrumbs and Article structured data.
+- **Switch:** Settings → Website Base Tool → Custom Post Types. Independent editor, public archive, category URL, index, breadcrumb and schema controls. Previous public Knowledge Base settings carry forward.
+- **Use:** Automatic archive or `[hws_knowledge_index]`. Select page and post IDs on the same tab for local Core consumers.
+- **Style:** Theme-only HTML. See [examples and selectors](docs/knowledge.md).
+- **Extend:** Core KnowledgeSources, ContentTypeRegistry and SitemapProviders.
+- **Code:** `src/ContentTypes/KnowledgeBase/`, `src/Knowledge/KnowledgeArticle.php` and `src/Knowledge/KnowledgeIndex.php`.
+
+### Categorized FAQs
+- **Does:** Stores each question as a title, answer as editor content, and its category and order separately. Uses the same answers for FAQPage and visible text.
+- **Switch:** Custom Post Types → FAQs, then enable public answers and optional FAQPage markup under Knowledge Base and FAQs.
+- **Use:** `[hws_faq_list category=""]` selects all answers by default or one category slug. Existing inline `[hws_faqs]` continues to work.
+- **Style:** Theme-only HTML. See [examples and selectors](docs/knowledge.md).
+- **Code:** `src/ContentTypes/Faq/` and `src/Knowledge/FaqList.php`.
 
 - Listing search stays hidden on empty author, category and tag archives and remains available while visitors refine a search.
 
@@ -544,7 +563,7 @@ HWS Base Tools is the canonical owner of:
 
 The primary entity is optional. Sites that do not need a canonical person, organization, publication, or verified profile continue to work without one.
 
-HWS does not own the `organization` post type or its fields; SFPF Person Profile Integration owns those structures. HWS also leaves publication-specific Knowledge Base and Resources post types to SMP Publication Integration.
+HWS does not own the `organization` post type or its fields; SFPF Person Profile Integration owns those structures. HWS Base Tools owns Knowledge Base and FAQ records. SMP Publication Integration owns Resources and contributes article features to Knowledge Base.
 
 ## Architecture
 

@@ -1,5 +1,11 @@
 # Asset loading
 
+Knowledge Base and FAQ rendering adds no script, stylesheet or global inline
+style. The optional article trail reuses the breadcrumb markup. The settings
+form uses existing Core controls only on Custom Post Types. Check the home
+page, post, reference article, FAQ shortcode and admin tab with switches off
+and on, comparing enqueues and rendered script and style IDs.
+
 The rule for every HWS and Hexa plugin, and how HWS Base Tools follows it.
 
 ## Rule

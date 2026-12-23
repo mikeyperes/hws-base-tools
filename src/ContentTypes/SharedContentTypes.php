@@ -7,6 +7,8 @@ namespace HWS\BaseTools\ContentTypes;
 use Hexa\PluginCore\ContentTypes\ContentTypeRegistrar;
 use Hexa\PluginCore\ContentTypes\ContentTypeRegistry;
 use HWS\BaseTools\ContentTypes\Organization\OrganizationContentType;
+use HWS\BaseTools\ContentTypes\KnowledgeBase\KnowledgeBaseContentType;
+use HWS\BaseTools\ContentTypes\Faq\FaqContentType;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -54,6 +56,9 @@ final class SharedContentTypes {
             ]
         );
         self::$registry->add_many( self::core_definitions() );
+        KnowledgeBaseContentType::inherit();
+        self::$registry->claim( KnowledgeBaseContentType::definition() );
+        self::$registry->add( FaqContentType::definition() );
         OrganizationContentType::register();
         self::migrate_legacy_settings();
         return self::$registry;
@@ -189,6 +194,10 @@ final class SharedContentTypes {
         try {
             $registry = self::registry();
             foreach ( $registry->definitions() as $definition ) {
+                // Only the original three switches belong to this migration.
+                if ( ! isset( self::OPTIONS[ $definition['id'] ] ) ) {
+                    continue;
+                }
                 $resolved = $registry->store()->resolve( $definition );
                 $enabled_groups = [];
                 foreach ( $resolved['field_groups'] as $group ) {
