@@ -26,7 +26,8 @@ final class Requests {
     /** Apply identical menu and direct-address checks, including custom post type screens. */
     public static function screen(string $file, string $page, string $type, array $policy): bool {
         $blocked = array_merge($policy['screens'], $policy['menus']);
-        if (in_array($file, self::BLOCKED_SCREENS, true) || in_array($file, $blocked, true)
+        if (RestrictedPlugins::matches('screens', $page) || RestrictedPlugins::matches('screens', $file)
+            || in_array($file, self::BLOCKED_SCREENS, true) || in_array($file, $blocked, true)
             || in_array($page, $blocked, true) || Forms::blocked($page, $policy)
             || (Access::noExport($policy) && preg_match('/(?:^|[_-])export(?:[_-]|$)/i', $page))
             || in_array($type, Forms::types($policy), true) || in_array($type, $blocked, true)) {
@@ -66,6 +67,9 @@ final class Requests {
         if (!is_admin()) {
             return;
         }
+        if (RestrictedPlugins::blocked($_GET) || RestrictedPlugins::blocked($_POST)) {
+            self::refuse();
+        }
         $page = $_REQUEST['page'] ?? '';
         $type = $_REQUEST['post_type'] ?? '';
         if (!is_string($page) || !is_string($type) || !self::screen((string) $pagenow, $page, $type, $policy)) {
@@ -101,14 +105,17 @@ final class Requests {
                 self::refuse();
             }
         }
-        if (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true) && !self::ajax($action, $policy)) {
-            self::refuse();
+        if (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true)) {
+            if (!self::ajax($action, $policy)) {
+                self::refuse();
+            }
+            RestrictedPlugins::guardHook(($pagenow === 'admin-ajax.php' ? 'wp_ajax_' : 'admin_post_') . $action);
         }
     }
 
     /** Prevent user directory lookups, embedded data requests and unreviewed form exports. */
     public static function ajax(string $action, array $policy): bool {
-        if (str_starts_with($action, 'hws_base_tools_ai_') || in_array($action, self::BLOCKED_ACTIONS, true)
+        if (RestrictedPlugins::matches('ajax', $action) || str_starts_with($action, 'hws_base_tools_ai_') || in_array($action, self::BLOCKED_ACTIONS, true)
             || in_array($action, $policy['ajax'], true) || Forms::blocked($action, $policy)
             || ($policy['user_data'] && preg_match('/(?:^|[-_])(?:users?|comments?|profile|personal-data)(?:[-_]|$)/i', $action))
             || (Access::noExport($policy) && stripos($action, 'export') !== false)
@@ -187,7 +194,8 @@ final class Requests {
                 return $denied;
             }
         }
-        if (apply_filters('hws_base_tools_ai_deny_request', false, 'rest', $route, $policy)
+        if (RestrictedPlugins::matches('rest', $route)
+            || apply_filters('hws_base_tools_ai_deny_request', false, 'rest', $route, $policy)
             || Forms::blocked($route, $policy) || str_starts_with($route, '/hws-base-tools/v1/ai')
             || (Access::noExport($policy) && preg_match('~(?:^|[/_-])exports?(?:[/_-]|$)~', $route))
             || ($policy['user_data'] && preg_match('~/(?:users?|customers?|patients?|comments?|authors?|members?|orders?)(?:/|$)~', $route))) {
@@ -200,14 +208,17 @@ final class Requests {
         if (preg_match('~^/wp/v2/(plugins|themes)(?:/|$)~', $route, $extension)
             && !in_array($request->get_method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
             // WordPress allows status-only activation on existing plugins, never installation or removal here.
-            if ($extension[1] !== 'plugins' || $route === '/wp/v2/plugins' || $request->get_method() === 'DELETE'
+            if (RestrictedPlugins::listed(substr($route, strlen('/wp/v2/plugins/')))
+                || (is_string($request['plugin']) && RestrictedPlugins::listed($request['plugin']))
+                || $extension[1] !== 'plugins' || $route === '/wp/v2/plugins' || $request->get_method() === 'DELETE'
                 || !in_array($request['status'], ['active', 'inactive'], true)) {
                 return $denied;
             }
         }
-        if ($route === '/wp/v2/settings' && $policy['options']) {
-            foreach ($policy['options'] as $key) {
-                if ($request->has_param($key)) {
+        if ($route === '/wp/v2/settings' && !in_array($request->get_method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
+            foreach (array_keys($request->get_params()) as $key) {
+                $option = $key === 'email' ? 'admin_email' : (string) $key;
+                if (Content::privateOption($option, $policy)) {
                     return $denied;
                 }
             }

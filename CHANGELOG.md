@@ -1,3 +1,7 @@
+# 13.77.2 - 2026-12-23
+
+- Keep account registration, role definitions, administrator addresses and network administrators protected for every AI account. Block listed code, file and database tools and show installed matches on the AI tab.
+
 # 13.77.1 - 2026-12-23
 
 - Preserve the selected role’s full permissions and installed plugin grants. Enforce explicit denials and the mandatory AI account and file protections. Update the Administrator privacy example and standalone test instructions.

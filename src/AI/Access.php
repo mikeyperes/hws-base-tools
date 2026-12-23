@@ -29,7 +29,7 @@ final class Access {
                 $known += $role['capabilities'] ?? [];
             }
         }
-        $caps = array_diff(array_keys($known), self::FLOOR, array_keys($roles), ['do_not_allow']);
+        $caps = array_diff(array_keys($known), self::FLOOR, RestrictedPlugins::names('caps'), array_keys($roles), ['do_not_allow']);
         sort($caps, SORT_STRING);
         return $caps;
     }
@@ -81,7 +81,8 @@ final class Access {
 
     /** Test the original ability as well as WordPress's mapped primitives. */
     public static function denied(string $cap, array $policy): bool {
-        if (in_array($cap, self::FLOOR, true) || in_array($cap, $policy['deny'], true)) {
+        if (in_array($cap, self::FLOOR, true) || in_array($cap, RestrictedPlugins::names('caps'), true)
+            || in_array($cap, $policy['deny'], true)) {
             return true;
         }
         // Summary: Veto protected form capabilities before mapped primitives are checked.
@@ -112,6 +113,8 @@ final class Access {
         $policy = $role['policy'];
         $deny = !empty($role['locked']) || (is_multisite() && is_super_admin($id))
             || self::denied($ability, $policy)
+            || (in_array($ability, ['activate_plugin', 'deactivate_plugin', 'activate_plugins', 'deactivate_plugins'], true)
+                && is_string($args[0] ?? null) && RestrictedPlugins::listed($args[0]))
             || ($ability === 'edit_user' && (int) ($args[0] ?? 0) !== $id);
         if (in_array($ability, ['read_post', 'edit_post', 'delete_post', 'read_page', 'edit_page', 'delete_page',
             'add_post_meta', 'edit_post_meta', 'delete_post_meta', 'edit_attachment', 'delete_attachment'], true)) {

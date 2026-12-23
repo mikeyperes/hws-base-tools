@@ -20,11 +20,15 @@ Shared WordPress site configuration, administration, and operational tooling for
 - **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
 - **Code** — [AI module](src/AI/AiModule.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php) and [asset rules](docs/asset-loading.md).
 
-AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They may activate and deactivate installed plugins, manage settings and use menus, widgets, the Customizer and plugin features when their role permits it. Grant these powers only to trusted accounts. Deactivating a security plugin can remove its protections.
+AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They cannot change registration, the default role, administrator email addresses, role definitions or network administrators. They cannot open, use, activate or deactivate listed plugins that can run code, edit files or replace the database. These limits apply even with no restriction file. Other settings and plugin controls follow the role and its restrictions.
 
 #### How to create an AI role
 
 Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
+
+Review the installed tools listed under Permanent limits before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
+
+General Settings can save ordinary changes. WordPress ignores protected fields in that form and rejects direct requests to change them. The permanent write limits protect users_can_register, default_role, admin_email, new_admin_email, role definitions ending in user_roles and multisite registration and site administrators. The file still controls which settings an account can read.
 
 The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
 
@@ -133,6 +137,27 @@ Choose Administrator and upload this complete example. To grant a custom capabil
   "file_editing": true
 }
 ```
+
+#### Extend the permanent plugin list
+
+See [the maintained list](src/AI/RestrictedPlugins.php). Its controls apply to every AI account. Add entries through trusted plugin code before plugins_loaded priority 21. Use a plugin directory slug, exact dedicated capability names, optional post types and request fields, and screen, AJAX or REST prefixes. The slug itself is also a prefix. A prefix matches a complete name or a family separated by a dash, underscore, slash or dot. Leave the leading slash off REST namespaces. Shared WordPress permissions such as manage_options must stay out of caps. Use filters for plugin-specific capability-name filters if provided. Additions to an existing entry preserve all its built-in limits.
+
+```php
+add_filter('hws_base_tools_ai_restricted_plugins', static function (array $tools): array {
+    $tools['example-code-editor'] = [
+        'screens' => ['example-editor'],
+        'caps'    => ['manage_example_code'],
+        'ajax'    => ['example_code'],
+        'rest'    => ['example-editor/v1'],
+        'fields'  => ['example_editor_action'],
+        'types'   => ['example_script'],
+        'filters' => ['example_editor_required_capability'],
+    ];
+    return $tools;
+});
+```
+
+Review each installed plugin and version for additional names, actions and custom endpoints. This list protects recognized integrations. It cannot detect every plugin that can run code.
 
 #### Developer restrictions
 

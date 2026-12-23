@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Access, Forms, Policy, Requests};
+use HWS\BaseTools\AI\{Access, Content, Forms, Policy, Requests, RestrictedPlugins};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Access', 'Forms', 'Policy', 'Requests', 'Roles'] as $name) {
+        foreach (['Access', 'Content', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -62,6 +62,46 @@ final class AiPolicyTest {
         expect_true(Requests::screen('options-general.php', '', '', $defaults) && !Requests::screen('options-general.php', '', '', ['screens'=>['options-general.php']] + $defaults), 'AI can explicitly block General Settings');
         expect_true(!Requests::screen('admin.php', 'shop', '', ['menus'=>['shop']] + $defaults), 'AI plugin page slug blocks direct requests');
         expect_true(!Requests::ajax('save_custom', ['ajax'=>['save_custom']] + $defaults), 'AI blocked custom AJAX action');
+        // Summary: Keep inherited settings access separate from permanent account and executable-tool limits.
+        // Issue: Changing registration defaults or opening a PHP editor can bypass an ordinary capability denial.
+        // Solution: Verify the no-file policy, tool entry points and both directions of plugin membership changes.
+        foreach (['users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'adminhash',
+            'wp_user_roles', 'wp_15_user_roles', 'user_roles', 'registration', 'registrationnotification',
+            'site_admins', 'add_new_users', 'DEFAULT_ROLE'] as $key) {
+            expect_true(Content::privateOption($key, $defaults), 'AI permanent option protection ' . $key);
+        }
+        expect_true(!Content::privateOption('start_of_week', $defaults), 'AI can save harmless General fields');
+        expect_true(Content::privateOption('harmless', ['options' => ['harmless']] + $defaults), 'AI file can restrict additional settings');
+        foreach (['snippets', 'add-snippet', 'edit-snippet', 'snippets-settings', 'import-code-snippets',
+            'wp-crontrol', 'wp-crontrol-schedules', 'ai1wm_import', 'wpcode', 'wp_file_manager',
+            'wpide', 'adminer', 'pmxi-admin-import', 'gplvault_settings', 'mwp-support'] as $page) {
+            expect_true(!Requests::screen('admin.php', $page, '', $defaults), 'AI protected tool page ' . $page);
+        }
+        foreach (['code_snippets_switch_version', 'ai1wm_import', 'crontrol_record_referral', 'mk_file_folder_manager',
+            'gplvault_updater_request', 'wpcode_save'] as $action) {
+            expect_true(!Requests::ajax($action, $defaults), 'AI protected tool AJAX ' . $action);
+        }
+        foreach (['/code-snippets/v1/snippets', '/ai1wm/v1/import', '/wpcode/v1/snippets', '/pmxi/v1/import'] as $route) {
+            expect_true(RestrictedPlugins::matches('rest', $route), 'AI protected REST namespace ' . $route);
+        }
+        expect_true(!RestrictedPlugins::matches('rest', '/code-snippetsx/v1'), 'AI REST names have boundaries');
+        expect_true(RestrictedPlugins::blocked(['crontrol_action' => 'edit']), 'AI direct tool form refused');
+        expect_true(RestrictedPlugins::blocked(['option_page' => 'code_snippets_settings']), 'AI tool settings refused');
+        expect_true(RestrictedPlugins::blocked(['checked' => ['ordinary/test.php', 'code-snippets/code-snippets.php']]), 'AI mixed bulk switch refused');
+        expect_true(!RestrictedPlugins::blocked(['plugin' => 'ordinary/test.php']), 'AI ordinary plugin action available');
+        expect_true(RestrictedPlugins::listed('code-snippets%2Fcode-snippets'), 'AI REST plugin basename protected');
+        $tool = 'code-snippets/code-snippets.php';
+        expect_true(RestrictedPlugins::changed([], [$tool]), 'AI cannot activate protected plugin');
+        expect_true(RestrictedPlugins::changed([$tool], []), 'AI cannot deactivate protected plugin');
+        expect_true(RestrictedPlugins::changed([], [$tool => 123], true), 'AI cannot network activate protected plugin');
+        expect_true(RestrictedPlugins::changed([$tool => 123], [], true), 'AI cannot network deactivate protected plugin');
+        expect_true(!RestrictedPlugins::changed([$tool], ['normal/plugin.php', $tool]), 'AI ordinary plugin switching preserved');
+        expect_true(!RestrictedPlugins::changed([$tool => 123], [$tool => 123, 'normal/plugin.php' => 456], true), 'AI ordinary network plugin switching preserved');
+        foreach (['manage_snippets', 'manage_network_snippets', 'manage_database', 'wpcode_edit_snippets', 'ai1wm_import'] as $cap) {
+            $registered = Access::grants(['administrator' => ['capabilities' => [$cap => true]]]);
+            expect_true(!in_array($cap, $registered, true) && Access::denied($cap, $defaults), 'AI cannot grant tool permission ' . $cap);
+            expect_true(!Access::resolve([$cap => true], ['grant' => [$cap]] + $defaults, [$cap]), 'AI cannot restore tool power ' . $cap);
+        }
         foreach ($floor as $cap) {
             expect_true(!in_array($cap, $resolved, true), 'AI protected even on Administrator ' . $cap);
         }

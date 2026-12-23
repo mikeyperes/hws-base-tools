@@ -40,7 +40,7 @@ final class Forms {
 
     /** Cover form collections and entry post types even when opened via WordPress itself. */
     public static function types(array $policy): array {
-        $types = $policy['post_types'];
+        $types = array_merge($policy['post_types'], RestrictedPlugins::names('types'));
         foreach ([
             'cf7' => ['wpcf7_contact_form', 'flamingo_inbound', 'flamingo_contact', 'cf7db', 'cf7_entry'],
             'wpforms' => ['wpforms', 'wpforms_log', 'wpforms_entries', 'wpforms_payment'],

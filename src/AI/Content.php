@@ -138,6 +138,47 @@ final class Content {
         return str_starts_with($key, 'hws_base_tools_ai_') || in_array($key, $policy['options'], true) || ($policy['user_data'] && in_array($key, ['admin_email', 'new_admin_email'], true)) ? '' : $previous;
     }
 
+    // Summary: Protect account defaults before settings callbacks run.
+    // Issue: An inherited settings permission must not let an AI change who can become an administrator.
+    // Solution: Apply permanent write limits to ordinary, raw, REST and network settings independently of reads.
+    private const ACCOUNT_OPTIONS = ['users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'adminhash'];
+    private const NETWORK_OPTIONS = ['registration', 'registrationnotification', 'site_admins', 'add_new_users'];
+
+    /** Network options use per-key hooks instead of WordPress's general pre_update_option filter. */
+    public static function protectSettings(): void {
+        add_action('add_option', [self::class, 'guardMutation'], -PHP_INT_MAX);
+        add_action('delete_option', [self::class, 'guardMutation'], -PHP_INT_MAX);
+        if (!is_multisite()) {
+            return;
+        }
+        foreach (array_merge(self::ACCOUNT_OPTIONS, self::NETWORK_OPTIONS, ['active_sitewide_plugins']) as $key) {
+            add_filter('pre_update_site_option_' . $key, [self::class, 'networkUpdate'], PHP_INT_MAX, 3);
+            add_filter('pre_add_site_option_' . $key, [self::class, 'networkAdd'], -PHP_INT_MAX, 2);
+            add_action('pre_delete_site_option_' . $key, [self::class, 'guardMutation'], -PHP_INT_MAX);
+        }
+    }
+
+    /** An add or delete has no old-value filter. Stop before the database operation. */
+    public static function guardMutation(string $key): void {
+        if (($policy = Access::policy()) && (self::privateOption($key, $policy)
+            || in_array($key, ['active_plugins', 'active_sitewide_plugins'], true))) {
+            Requests::refuse();
+        }
+    }
+
+    /** Keep the existing network registration, administrator and protected plugin assignments. */
+    public static function networkUpdate($new, $old, string $key) {
+        return self::update($new, $key, $old);
+    }
+
+    /** Prevent creation of missing security settings while permitting unrelated network plugins. */
+    public static function networkAdd($new, string $key) {
+        if ($key !== 'active_sitewide_plugins' || RestrictedPlugins::changed([], $new, true)) {
+            self::guardMutation($key);
+        }
+        return $new;
+    }
+
     /** Keep blocked options out of the settings update loop before any callbacks can send mail. */
     public static function allowedOptions(array $groups): array {
         if ($policy = Access::policy()) {
@@ -152,8 +193,10 @@ final class Content {
 
     /** Apply the same named restrictions to direct updates and settings form submissions. */
     public static function privateOption(string $key, array $policy): bool {
-        return in_array($key, $policy['options'], true) || str_starts_with($key, 'hws_base_tools_ai_')
-            || str_ends_with($key, 'user_roles') || ($policy['user_data'] && in_array($key, ['admin_email', 'new_admin_email'], true));
+        $name = strtolower(trim($key));
+        return in_array($key, $policy['options'], true) || str_starts_with($name, 'hws_base_tools_ai_')
+            || str_ends_with($name, 'user_roles') || in_array($name, self::ACCOUNT_OPTIONS, true)
+            || in_array($name, self::NETWORK_OPTIONS, true);
     }
 
     /** Keep settings and role definitions immutable for AI-originated writes. */
@@ -162,7 +205,9 @@ final class Content {
         // Summary: Honor management permissions, including plugin activation.
         // Issue: Saving settings and active_plugins was unconditionally suppressed.
         // Solution: Protect role definitions, personal options and the administrator's explicit denials.
-        if ($policy && self::privateOption($key, $policy)) {
+        if ($policy && (self::privateOption($key, $policy)
+            || ($key === 'active_plugins' && RestrictedPlugins::changed($old, $new))
+            || ($key === 'active_sitewide_plugins' && RestrictedPlugins::changed($old, $new, true)))) {
             return $old;
         }
         return $new;

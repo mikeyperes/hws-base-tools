@@ -29,6 +29,14 @@ final class AiModule implements ModuleInterface {
         if (isset($GLOBALS['wp_roles'])) {
             Roles::register(wp_roles());
         }
+        foreach (RestrictedPlugins::names('filters') as $hook) {
+            add_filter($hook, [RestrictedPlugins::class, 'capability'], PHP_INT_MAX);
+        }
+        foreach (['activate_plugin', 'deactivate_plugin'] as $hook) {
+            add_action($hook, [RestrictedPlugins::class, 'changing'], -PHP_INT_MAX);
+        }
+        add_action('current_screen', [RestrictedPlugins::class, 'screen'], -PHP_INT_MAX);
+        Content::protectSettings();
         add_filter('user_has_cap', [Access::class, 'capabilities'], PHP_INT_MAX, 4);
         add_filter('map_meta_cap', [Access::class, 'map'], PHP_INT_MAX, 4);
         add_filter('wp_is_application_passwords_available_for_user', [Access::class, 'passwords'], PHP_INT_MAX, 2);
@@ -39,6 +47,7 @@ final class AiModule implements ModuleInterface {
         add_filter('rest_request_before_callbacks', [self::class, 'beforeCallback'], PHP_INT_MAX, 3);
         add_action('export_wp', [Requests::class, 'export'], -PHP_INT_MAX);
         add_action('admin_menu', [Requests::class, 'menus'], PHP_INT_MAX);
+        add_action('network_admin_menu', [Requests::class, 'menus'], PHP_INT_MAX);
         add_action('admin_bar_menu', [Requests::class, 'toolbar'], PHP_INT_MAX);
         add_action('pre_get_posts', [Content::class, 'query'], PHP_INT_MAX);
         add_filter('posts_where', [Content::class, 'where'], PHP_INT_MAX);
@@ -72,6 +81,9 @@ final class AiModule implements ModuleInterface {
 
     /** Recheck after the REST server resolves route parameters, including nested requests. */
     public static function beforeCallback($result, $handler, $request) {
+        if (Access::role() && RestrictedPlugins::owns($handler['callback'] ?? null)) {
+            return new \WP_Error('ai_forbidden', 'AI role access denied.', ['status' => 403]);
+        }
         return Requests::rest($result, null, $request);
     }
 

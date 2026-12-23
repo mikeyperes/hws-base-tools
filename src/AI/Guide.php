@@ -8,10 +8,12 @@ use HWS\BaseTools\PluginRuntime\PluginMetadata;
 
 /** Collapsed help keeps the main controls short on small screens. */
 final class Guide {
-    public const FLOOR = 'AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They may activate and deactivate installed plugins, manage settings and use menus, widgets, the Customizer and plugin features when their role permits it. Grant these powers only to trusted accounts. Deactivating a security plugin can remove its protections.';
+    public const FLOOR = 'AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They cannot change registration, the default role, administrator email addresses, role definitions or network administrators. They cannot open, use, activate or deactivate listed plugins that can run code, edit files or replace the database. These limits apply even with no restriction file. Other settings and plugin controls follow the role and its restrictions.';
     private const HELP = [
         'How to create an AI role' => <<<'TEXT'
 Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
+Review the installed tools listed under Permanent limits before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
+General Settings can save ordinary changes. WordPress ignores protected fields in that form and rejects direct requests to change them. The permanent write limits protect users_can_register, default_role, admin_email, new_admin_email, role definitions ending in user_roles and multisite registration and site administrators. The file still controls which settings an account can read.
 The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
 TEXT,
         'How to write the restriction file' => <<<'TEXT'
@@ -29,6 +31,10 @@ TEXT,
     /** Use the shipped example as the source of the displayed and downloaded document. */
     public static function html(): string {
         $html = '<p>' . esc_html(self::FLOOR) . '</p><p><strong>HIPAA example only. This is a starting point, not a compliance guarantee.</strong></p>';
+        $installed = RestrictedPlugins::installed();
+        $html .= '<p><strong>Permanent limits · Restricted plugins installed here</strong></p>';
+        $html .= $installed ? '<ul><li>' . implode('</li><li>', array_map('esc_html', $installed)) . '</li></ul>'
+            : '<p>No listed plugins are installed.</p>';
         foreach (self::HELP as $title => $help) {
             $html .= '<details class="hpc-inline-details"><summary>' . esc_html($title) . '</summary>';
             foreach (explode("\n", $help) as $paragraph) {
