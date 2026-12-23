@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "grant": [
+    "manage_categories",
+    "rank_math_onpage_advanced"
+  ],
+  "deny": [
+    "export",
+    "import",
+    "list_users",
+    "moderate_comments",
+    "manage_options",
+    "read_private_posts",
+    "read_private_pages",
+    "edit_private_posts",
+    "edit_private_pages",
+    "delete_private_posts",
+    "delete_private_pages",
+    "edit_theme_options",
+    "view_site_health_checks"
+  ],
+  "screens": [
+    "users.php",
+    "tools.php",
+    "export.php",
+    "options-general.php",
+    "edit-comments.php"
+  ],
+  "menus": [
+    "gf_edit_forms",
+    "wpcf7",
+    "wpforms-overview",
+    "e-form-submissions"
+  ],
+  "post_types": [
+    "patient",
+    "patient_record",
+    "medical_record",
+    "flamingo_inbound",
+    "flamingo_contact",
+    "wpforms",
+    "wpcf7_contact_form",
+    "attachment"
+  ],
+  "post_ids": [],
+  "forms": [
+    "gravity:*",
+    "cf7:*",
+    "elementor:*",
+    "wpforms:*",
+    "core:*"
+  ],
+  "user_data": [
+    "list",
+    "emails",
+    "personal"
+  ],
+  "options": [
+    "admin_email",
+    "new_admin_email",
+    "users_can_register",
+    "default_role"
+  ],
+  "rest": [
+    "/wp/v2/users",
+    "/wp/v2/settings",
+    "/wp/v2/comments",
+    "/wp/v2/media",
+    "/wp/v2/search"
+  ],
+  "ajax": [
+    "export-personal-data",
+    "wp-privacy-export-personal-data",
+    "get-comments",
+    "query-attachments"
+  ],
+  "exports": true,
+  "file_editing": true
+}

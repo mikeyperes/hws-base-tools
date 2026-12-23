@@ -13,6 +13,150 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ## Features
 
+### AI roles, restrictions and accounts
+
+- **Does** — Administrators manage dedicated AI roles, replace or restore their restriction files and create users. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
+- **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI roles and users. Restrictions start when you create a role. WordPress stores the definitions in `hws_base_tools_ai_roles`. Only accounts assigned an AI role are affected.
+- **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
+- **Code** — [AI module](src/AI/AiModule.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php) and [asset rules](docs/asset-loading.md).
+
+AI users cannot open or change AI settings, manage users or their own profile or role, use application passwords, install or control plugins and themes, edit files or run unfiltered HTML. Only reviewed WordPress content actions are available. Other plugin screens, REST endpoints and AJAX actions are closed by default.
+
+#### How to create an AI role
+
+Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
+
+The current starting role supplies only permitted abilities. Grants add to that set. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
+
+#### How to write the restriction file
+
+Save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
+
+version is the integer 1. grant and deny are arrays of capability names. Use only the grant list below. deny, options and ajax use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks the exact action.
+
+screens and menus accept admin PHP basenames or page slugs (the same characters with an optional .php ending). Both hide links and refuse direct requests. post_types uses lowercase letters, digits, underscores or hyphens, at most 20 characters. post_ids contains positive integer IDs. Children such as revisions inherit protection. rest uses slash-prefixed paths without a trailing slash, query or /wp-json prefix. Each segment uses letters, digits, underscores or hyphens. A path covers its descendants.
+
+forms uses provider:key. Choose gravity, cf7, elementor, wpforms or core. Use an internal form or widget ID (letters, digits, underscores or hyphens) or * for every form. A protected form also closes shared entry managers, add-ons and exports that cannot isolate it safely. user_data accepts list, emails and personal. Any one closes shared directories, profiles, author details and comments together. exports is a boolean, default false. Any hidden records also close bulk export. file_editing is always true and cannot be disabled.
+
+Start the example from Editor. It adds advanced on-page SEO access where supported. Replace sample patient types and add actual post IDs, private options and site-specific paths. Review every custom data source and public page with your privacy officer before use. This HIPAA example is a starting point, not a compliance guarantee. Public content, direct file URLs, database access and third-party code that bypasses WordPress permission checks need independent controls.
+
+#### How to create an AI user
+
+Select a saved AI role, enter a unique username and account email, then generate a password or supply 16–256 bytes without control characters or surrounding spaces. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Copy the password after success before dismissing it or leaving. If delivery fails the account still exists. Use WordPress password reset if needed.
+
+#### Complete version 1 example
+
+Permitted grant names include only `read`, `upload_files`, `moderate_comments`, `manage_categories`, `manage_links`, `edit_posts`, `edit_others_posts`, `edit_published_posts`, `publish_posts`, `edit_pages`, `edit_others_pages`, `edit_published_pages`, `publish_pages`, `delete_posts`, `delete_others_posts`, `delete_published_posts`, `delete_pages`, `delete_others_pages`, `delete_published_pages`, `read_private_posts`, `edit_private_posts`, `delete_private_posts`, `read_private_pages`, `edit_private_pages`, `delete_private_pages`, `rank_math_onpage_analysis`, `rank_math_onpage_general`, `rank_math_onpage_snippet`, `rank_math_onpage_social`, `rank_math_onpage_advanced`, `export`, `list_users`, `gravityforms_view_entries`, `gravityforms_edit_forms`, `wpforms_view_entries`, `wpcf7_read_contact_forms`, `wpcf7_edit_contact_forms`. The starting role also passes through this list. The account inspector lists the resulting abilities. WordPress and site code can still refuse an operation on a particular item.
+
+```json
+{
+  "version": 1,
+  "grant": [
+    "manage_categories",
+    "rank_math_onpage_advanced"
+  ],
+  "deny": [
+    "export",
+    "import",
+    "list_users",
+    "moderate_comments",
+    "manage_options",
+    "read_private_posts",
+    "read_private_pages",
+    "edit_private_posts",
+    "edit_private_pages",
+    "delete_private_posts",
+    "delete_private_pages",
+    "edit_theme_options",
+    "view_site_health_checks"
+  ],
+  "screens": [
+    "users.php",
+    "tools.php",
+    "export.php",
+    "options-general.php",
+    "edit-comments.php"
+  ],
+  "menus": [
+    "gf_edit_forms",
+    "wpcf7",
+    "wpforms-overview",
+    "e-form-submissions"
+  ],
+  "post_types": [
+    "patient",
+    "patient_record",
+    "medical_record",
+    "flamingo_inbound",
+    "flamingo_contact",
+    "wpforms",
+    "wpcf7_contact_form",
+    "attachment"
+  ],
+  "post_ids": [],
+  "forms": [
+    "gravity:*",
+    "cf7:*",
+    "elementor:*",
+    "wpforms:*",
+    "core:*"
+  ],
+  "user_data": [
+    "list",
+    "emails",
+    "personal"
+  ],
+  "options": [
+    "admin_email",
+    "new_admin_email",
+    "users_can_register",
+    "default_role"
+  ],
+  "rest": [
+    "/wp/v2/users",
+    "/wp/v2/settings",
+    "/wp/v2/comments",
+    "/wp/v2/media",
+    "/wp/v2/search"
+  ],
+  "ajax": [
+    "export-personal-data",
+    "wp-privacy-export-personal-data",
+    "get-comments",
+    "query-attachments"
+  ],
+  "exports": true,
+  "file_editing": true
+}
+```
+
+#### Developer restrictions
+
+Add PHP only in trusted, reviewed site code. Register these filters to return true to deny access. Preserve earlier denials. A false return leaves the built-in rules in effect.
+
+- `hws_base_tools_ai_deny_capability` receives the denial flag, requested capability, arguments, target user ID and normalized policy.
+- `hws_base_tools_ai_hide_post` receives the denial flag, post ID and normalized policy.
+- `hws_base_tools_ai_deny_request` receives the denial flag, channel (`admin`, `rest` or `ajax`), screen basename, REST path or action, and normalized policy.
+
+```php
+// Deny publication while still allowing draft edits.
+add_filter('hws_base_tools_ai_deny_capability', static function ($deny, $capability) {
+    return $deny || $capability === 'publish_posts';
+}, 10, 2);
+
+// Treat the site's confidential content type as private to people.
+add_filter('hws_base_tools_ai_hide_post', static function ($deny, $postId) {
+    return $deny || get_post_type($postId) === 'confidential';
+}, 10, 2);
+
+// Keep AI accounts out of the tag editor.
+add_filter('hws_base_tools_ai_deny_request', static function ($deny, $channel, $target) {
+    return $deny || ($channel === 'admin' && $target === 'edit-tags.php');
+}, 10, 3);
+```
+
+Keep callbacks independent of the same permission or metadata lookup they filter. Test with synthetic data on a dedicated account. Protect every custom table, document store, cache and public endpoint separately. WordPress APIs such as `get_userdata()`, `get_post()` or a form vendor's raw data API do not all check capabilities. The module controls permission-checked access and supported WordPress request paths. It cannot sandbox arbitrary PHP, remove information already embedded in public text or revoke direct public downloads.
+
 ### Knowledge Base
 - **Does:** Edits reference articles, preserves existing article URLs and publication fields, and optionally groups articles by knowledge category with breadcrumbs and Article structured data.
 - **Switch:** Settings → Website Base Tool → Custom Post Types. Independent editor, public archive, category URL, index, breadcrumb and schema controls. Previous public Knowledge Base settings carry forward.

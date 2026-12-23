@@ -1,0 +1,115 @@
+<?php
+/** Validate the complete restriction document before any role is changed. */
+declare(strict_types=1);
+
+namespace HWS\BaseTools\AI;
+
+/** Version one uses flat lists so every accepted value has a single interpretation. */
+final class Policy {
+    public const LIMIT = 65536;
+    public const LABELS = [
+        'grant' => 'Add abilities', 'deny' => 'Deny abilities',
+        'screens' => 'Block admin screens', 'menus' => 'Hide and block menu pages',
+        'post_types' => 'Hide content types', 'post_ids' => 'Hide individual items',
+        'forms' => 'Protect forms and entries', 'user_data' => 'Hide user details',
+        'options' => 'Block settings', 'rest' => 'Block REST paths and descendants',
+        'ajax' => 'Block AJAX actions', 'exports' => 'Block exports',
+        'file_editing' => 'Block file editing (always enforced)',
+    ];
+
+    /** Accept only actual HTTP uploads and bound the read independently of PHP metadata. */
+    public static function upload(array $file): array {
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
+            throw new \InvalidArgumentException('file: upload failed. Choose a JSON file up to 64 KiB.');
+        }
+        if (!preg_match('/^[a-zA-Z0-9_-]+\.json$/D', (string) $file['name'])) {
+            throw new \InvalidArgumentException('file: use a simple name ending in .json.');
+        }
+        if (!in_array(strtolower((string) ($file['type'] ?? '')), ['application/json', 'text/json', 'text/plain', 'application/octet-stream', ''], true)) {
+            throw new \InvalidArgumentException('file: expected JSON content.');
+        }
+        return self::parse((string) file_get_contents($file['tmp_name'], false, null, 0, self::LIMIT + 1));
+    }
+
+    /** Reject ambiguous encodings, duplicate keys, unknown fields and executable markup together. */
+    public static function parse(string $json): array {
+        if (strlen($json) > self::LIMIT) {
+            throw new \InvalidArgumentException('file: maximum size is 65,536 bytes.');
+        }
+        try {
+            $object = json_decode($json, false, 8, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $error) {
+            throw new \InvalidArgumentException('file: invalid JSON. ' . $error->getMessage());
+        }
+        if (!$object instanceof \stdClass) {
+            throw new \InvalidArgumentException('file: expected a JSON object.');
+        }
+        $data = (array) $object;
+        $errors = [];
+        if (strpbrk($json, "<>\\") !== false) {
+            $errors[] = 'file: markup and escape sequences are forbidden.';
+        }
+        preg_match_all('/"([^"]*)"\s*:/', $json, $keys);
+        foreach (array_count_values($keys[1]) as $key => $count) {
+            if ($count > 1) {
+                $errors[] = "$key: duplicate field.";
+            }
+        }
+        if (($data['version'] ?? null) !== 1) {
+            $errors[] = 'version: exactly the integer 1 is required.';
+        }
+        foreach ($data as $name => $values) {
+            if ($name === 'version') {
+                continue;
+            }
+            if (!isset(self::LABELS[$name])) {
+                $errors[] = "$name: unknown field.";
+                continue;
+            }
+            if ($name === 'exports' || $name === 'file_editing') {
+                if (!is_bool($values) || ($name === 'file_editing' && !$values)) {
+                    $errors[] = "$name: expected " . ($name === 'exports' ? 'a boolean.' : 'true.');
+                }
+                continue;
+            }
+            if (!is_array($values) || count($values) > 256) {
+                $errors[] = "$name: expected an array of at most 256 items.";
+                continue;
+            }
+            $seen = [];
+            foreach ($values as $index => $value) {
+                $field = $name . '[' . $index . ']';
+                if (!self::valid($name, $value)) {
+                    $errors[] = "$field: invalid value. See the file rules.";
+                } elseif (isset($seen[$value])) {
+                    $errors[] = "$field: duplicate value.";
+                } else {
+                    $seen[$value] = true;
+                }
+            }
+        }
+        if ($errors) {
+            throw new \InvalidArgumentException(implode("\n", $errors));
+        }
+        return $data + ['exports' => false, 'file_editing' => true] + array_fill_keys(array_keys(self::LABELS), []);
+    }
+
+    /** Match the same identifiers that the request guards compare. */
+    private static function valid(string $field, mixed $value): bool {
+        if ($field === 'post_ids') {
+            return is_int($value) && $value > 0;
+        }
+        if (!is_string($value) || strlen($value) > 160) {
+            return false;
+        }
+        return match ($field) {
+            'forms' => (bool) preg_match('/^(gravity|cf7|elementor|wpforms|core):(\*|[a-zA-Z0-9_-]+)$/D', $value),
+            'user_data' => in_array($value, ['list', 'emails', 'personal'], true),
+            'rest' => (bool) preg_match('~^(/[a-zA-Z0-9_-]+)+$~D', $value),
+            'screens', 'menus' => (bool) preg_match('/^[a-zA-Z0-9_-]+(?:\.php)?$/D', $value),
+            'post_types' => (bool) preg_match('/^[a-z0-9_-]{1,20}$/D', $value),
+            'grant' => in_array($value, Access::SAFE, true),
+            default => (bool) preg_match('/^[a-zA-Z0-9_-]+$/D', $value),
+        };
+    }
+}

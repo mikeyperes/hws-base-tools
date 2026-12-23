@@ -1,5 +1,14 @@
 # Asset loading
 
+## AI administration
+
+Only an authorized administrator on `options-general.php?page=hws-core-tools&tab=ai`
+loads `hws-base-tools-ai` from `assets/admin/ai.js`. The dashboard's full-page
+navigation guard loads it when switching from another tab. Core supplies the
+cards, toggles and action buttons. There is no visitor script or stylesheet.
+Compare script handles on the homepage, a post, a regular page, another settings
+tab and the AI tab. Only the last should include the AI handle.
+
 Knowledge Base and FAQ rendering adds no script, stylesheet or global inline
 style. The optional article trail reuses the breadcrumb markup. The settings
 form uses existing Core controls only on Custom Post Types. Check the home
@@ -133,4 +142,3 @@ Before 13.75.0 this feature did not exist. After 13.75.0:
 - Other admin screens: nothing.
 
 The guard is `DarkBrandedLogin::register()`, which adds the `login_*` hooks only while the switch is on.
-

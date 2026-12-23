@@ -54,7 +54,7 @@ final class DashboardAssets implements ModuleInterface {
         ?>
         <script id="hws-dashboard-asset-navigation">
         (function(){
-            var fullLoadTabs = <?php echo wp_json_encode( array_values( array_unique( array_merge( self::MEDIA_TABS, self::EDITOR_TABS ) ) ) ); ?>;
+            var fullLoadTabs = <?php echo wp_json_encode( array_values( array_unique( array_merge( self::MEDIA_TABS, self::EDITOR_TABS, [ 'ai' ] ) ) ) ); ?>;
             document.addEventListener('click', function(event){
                 var link = event.target.closest('[data-hpc-host-tab]');
                 if (!link) return;

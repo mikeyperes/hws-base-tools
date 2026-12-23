@@ -79,6 +79,7 @@ final class DashboardRegistry {
             'SEO & Indexing' => [ 'seo', 'sitemaps', 'search-console', 'instant-indexing' ],
             'Speed' => [ 'litespeed', 'database-optimization', 'ajax-navigation', 'cleanup' ],
             'Site Health' => [ 'system-checks', 'plugins', 'update-center', 'backups', 'mail-authentication', 'maintenance-mode' ],
+            'AI' => [ 'ai' ],
             'Security' => [ 'form-protection', 'masked-login' ],
             'Advanced' => [ 'ui-cleanup', 'config', 'advanced', 'snippets', 'hexa-core' ],
         ];
@@ -201,6 +202,7 @@ final class DashboardRegistry {
         $this->add( new DashboardModuleDefinition( 'maintenance-mode', 'Maintenance Mode', [ \HWS\BaseTools\MaintenanceMode\MaintenanceModeAdmin::class, 'render' ] ) );
         $this->add( new DashboardModuleDefinition( 'external-publishing', 'External Publishing', [ \HWS\BaseTools\ExternalPublishing\ExternalPublishingModule::class, 'render' ] ) );
         $this->add( new DashboardModuleDefinition( 'plugins', 'Plugins', 'hws_base_tools\\render_tab_plugins', [ 'settings-dashboard-check-plugins.php', 'settings-dashboard-theme-checks.php' ] ) );
+        $this->add( new DashboardModuleDefinition( 'ai', 'AI roles and users', [ \HWS\BaseTools\AI\AiTab::class, 'render' ], visible: [ \HWS\BaseTools\AI\Roles::class, 'admin' ] ) );
         $this->add( new DashboardModuleDefinition( 'form-protection', 'Form Protection', [ \HWS\BaseTools\FormProtection\ProtectionTab::class, 'render' ] ) );
         $this->add( new DashboardModuleDefinition( 'ajax-navigation', 'AJAX Navigation', [ \HWS\BaseTools\AjaxNavigation\NavigationTab::class, 'render' ] ) );
         $this->add( new DashboardModuleDefinition( 'payments', 'Payments', [ \HWS\BaseTools\Payments\PaymentsTab::class, 'render' ] ) );

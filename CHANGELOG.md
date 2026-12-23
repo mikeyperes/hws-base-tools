@@ -1,3 +1,7 @@
+# 13.77.0 - 2026-12-23
+
+- Add AI roles with versioned JSON restrictions, protected accounts, optional credential delivery, activity records and a downloadable privacy example.
+
 # 13.75.9 - 2026-12-23
 
 - Document the front-page refresh methods.

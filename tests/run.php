@@ -142,7 +142,12 @@ expect_true(
     && $sorted_grouped_tab_ids === $sorted_tab_ids,
     'grouped sidebar assigns every HWS tab exactly once'
 );
-expect_true( count( $groups ) === 9 && ( $groups[0]['label'] ?? '' ) === 'Overview', 'HWS tabs use nine clear sidebar groups' );
+// Summary: Verify all nine original groups and the new independent AI section.
+// Issue: The previous group-count assertion rejected the requested additional AI section.
+// Solution: Keep the original count and Overview invariant after separating the one AI group.
+$ai_groups = array_values( array_filter( $groups, static fn( array $group ): bool => 'AI' === $group['label'] ) );
+expect_true( count( $groups ) - count( $ai_groups ) === 9 && ( $groups[0]['label'] ?? '' ) === 'Overview', 'HWS retains its nine original sidebar groups' );
+expect_true( count( $ai_groups ) === 1 && $ai_groups[0]['tabs'] === [ 'ai' ], 'AI has one dedicated sidebar section' );
 $operations_groups = array_values( array_filter( $groups, static fn( array $group ): bool => 'Site Health' === ( $group['label'] ?? '' ) ) );
 expect_true(
     1 === count( $operations_groups ) && in_array( 'maintenance-mode', $operations_groups[0]['tabs'] ?? [], true ),
@@ -989,6 +994,9 @@ expect_true(
     str_contains( source( 'src/AdminDashboard/LegacyEventBridge.php' ), 'namespace HWS\\BaseTools\\AdminDashboard;' ),
     'dashboard bridge uses the canonical AdminDashboard namespace'
 );
+
+require_once $root . '/tests/AiPolicyTest.php';
+\HWS\BaseTools\Tests\AiPolicyTest::run( $root );
 
 $iterator = new RecursiveIteratorIterator(
     new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS )
