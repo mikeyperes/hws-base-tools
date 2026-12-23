@@ -6,11 +6,11 @@ namespace HWS\BaseTools\Tests;
 
 use HWS\BaseTools\AI\{Access, Forms, Policy, Requests};
 
-/** Exercise production parsing, resource selectors and allowlists without touching live records. */
+/** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Access', 'Forms', 'Policy', 'Requests'] as $name) {
+        foreach (['Access', 'Forms', 'Policy', 'Requests', 'Roles'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -25,14 +25,47 @@ final class AiPolicyTest {
             $policy = Policy::parse(json_encode(['version' => 1, 'forms' => [$provider . ':7']]));
             expect_true(Forms::protected($policy, $provider, '7') && !Forms::protected($policy, $provider, '17'), 'AI exact form ' . $provider);
         }
-        foreach (['users.php', 'export.php', 'profile.php', 'plugin-editor.php', 'theme-editor.php', 'plugin-install.php', 'options.php'] as $screen) {
+        foreach (['users.php', 'export.php', 'profile.php', 'plugin-editor.php', 'theme-editor.php', 'plugin-install.php', 'user-new.php'] as $screen) {
             expect_true(!Requests::screen($screen, '', '', $sample), 'AI screen blocked ' . $screen);
         }
         expect_true(!Requests::screen('edit.php', '', 'patient', $sample), 'AI hidden post type');
         expect_true(Requests::screen('edit.php', '', 'post', $sample), 'AI normal posts remain available');
         expect_true(!Requests::ajax('hws_base_tools_ai_save', $defaults), 'AI cannot alter rules');
         expect_true(Requests::ajax('rest-nonce', $sample), 'AI editor can request a REST nonce');
-        foreach (['create_users','edit_users','delete_users','promote_users','manage_options','activate_plugins','install_plugins','edit_plugins','edit_themes','unfiltered_html','administrator'] as $cap) {
+        // Summary: Test real role inheritance and both directions of the permission boundary.
+        // Issue: The former suite treated all settings and plugin permissions as inherently unsafe.
+        // Solution: Exercise the same capability resolver with site-specific, denied and permanent rules.
+        $ordinary = ['manage_options', 'activate_plugins', 'edit_theme_options', 'switch_themes', 'update_core',
+            'unfiltered_html', 'manage_woocommerce', 'custom_plugin_options', 'upload_files', 'customize'];
+        $floor = ['create_users','edit_users','delete_users','promote_users','install_plugins','edit_plugins',
+            'edit_themes','update_plugins','delete_plugins','install_themes','update_themes','delete_themes',
+            'grant_super_admin','create_app_password','edit_files'];
+        $base = array_fill_keys(array_merge($ordinary, $floor), true);
+        $known = Access::grants(['administrator' => ['capabilities' => $base]]);
+        $resolved = Access::resolve($base, $defaults, $known);
+        foreach ($ordinary as $cap) {
+            expect_true(in_array($cap, $resolved, true), 'AI inherits ' . $cap);
+        }
+        $extra = Policy::parse('{"version":1,"grant":["custom_plugin_options","manage_options"],"deny":["manage_options"]}', $known);
+        expect_true(Access::resolve([], $extra, $known) === ['custom_plugin_options'], 'AI custom grant survives and denial wins');
+        expect_true(!in_array('upload_files', Access::resolve($base, $sample, $known), true), 'AI protected media overrides inheritance');
+        foreach (['options-general.php','nav-menus.php','widgets.php','customize.php','plugins.php'] as $screen) {
+            expect_true(Requests::screen($screen, '', '', $sample), 'AI example preserves ' . $screen);
+        }
+        expect_true(Requests::screen('options-general.php', 'custom-settings', '', $sample), 'AI third-party settings remain open');
+        expect_true(!Requests::screen('admin.php', 'gf_entries', '', $sample), 'AI protected provider dashboard closed');
+        expect_true(!Requests::ajax('elementor_ajax', $sample) && Requests::ajax('custom_plugin_save', $sample), 'AI AJAX decisions are scoped');
+        expect_true(Access::denied('activate_plugins', ['deny'=>['activate_plugins']] + $defaults), 'AI can deny plugin activation by file');
+        foreach (['gravityforms_view_entries', 'wpcf7_read_contact_forms', 'wpforms_view_entries', 'elementor_submissions'] as $cap) {
+            expect_true(Access::denied($cap, $sample) && !Access::denied($cap, $defaults), 'AI file controls ' . $cap);
+        }
+        expect_true(Requests::screen('options-general.php', '', '', $defaults) && !Requests::screen('options-general.php', '', '', ['screens'=>['options-general.php']] + $defaults), 'AI can explicitly block General Settings');
+        expect_true(!Requests::screen('admin.php', 'shop', '', ['menus'=>['shop']] + $defaults), 'AI plugin page slug blocks direct requests');
+        expect_true(!Requests::ajax('save_custom', ['ajax'=>['save_custom']] + $defaults), 'AI blocked custom AJAX action');
+        foreach ($floor as $cap) {
+            expect_true(!in_array($cap, $resolved, true), 'AI protected even on Administrator ' . $cap);
+        }
+        foreach (array_merge($floor, ['administrator','unknown_capability']) as $cap) {
             self::reject(json_encode(['version' => 1, 'grant' => [$cap]]), 'grant[0]');
         }
         foreach ([
@@ -52,7 +85,7 @@ final class AiPolicyTest {
     private static function reject(string $json, string $field): void {
         $error = '';
         try {
-            Policy::parse($json);
+            Policy::parse($json, ['read', 'manage_options']);
         } catch (\InvalidArgumentException $exception) {
             $error = $exception->getMessage();
         }

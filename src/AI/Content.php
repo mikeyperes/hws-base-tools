@@ -138,11 +138,31 @@ final class Content {
         return str_starts_with($key, 'hws_base_tools_ai_') || in_array($key, $policy['options'], true) || ($policy['user_data'] && in_array($key, ['admin_email', 'new_admin_email'], true)) ? '' : $previous;
     }
 
+    /** Keep blocked options out of the settings update loop before any callbacks can send mail. */
+    public static function allowedOptions(array $groups): array {
+        if ($policy = Access::policy()) {
+            foreach ($groups as $group => $keys) {
+                if (is_array($keys)) {
+                    $groups[$group] = array_values(array_filter($keys, static fn($key) => !self::privateOption((string) $key, $policy)));
+                }
+            }
+        }
+        return $groups;
+    }
+
+    /** Apply the same named restrictions to direct updates and settings form submissions. */
+    public static function privateOption(string $key, array $policy): bool {
+        return in_array($key, $policy['options'], true) || str_starts_with($key, 'hws_base_tools_ai_')
+            || str_ends_with($key, 'user_roles') || ($policy['user_data'] && in_array($key, ['admin_email', 'new_admin_email'], true));
+    }
+
     /** Keep settings and role definitions immutable for AI-originated writes. */
     public static function update($new, string $key, $old) {
         $policy = Access::policy();
-        if ($policy && (in_array($key, $policy['options'], true) || str_starts_with($key, 'hws_base_tools_ai_')
-            || str_ends_with($key, 'user_roles') || in_array($key, ['users_can_register', 'default_role', 'active_plugins', 'admin_email'], true))) {
+        // Summary: Honor management permissions, including plugin activation.
+        // Issue: Saving settings and active_plugins was unconditionally suppressed.
+        // Solution: Protect role definitions, personal options and the administrator's explicit denials.
+        if ($policy && self::privateOption($key, $policy)) {
             return $old;
         }
         return $new;

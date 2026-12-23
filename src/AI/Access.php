@@ -4,21 +4,35 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\AI;
 
-/** Only reviewed content capabilities may pass, even when the base is Administrator. */
+/** Preserve the selected role's powers while keeping account and file protections mandatory. */
 final class Access {
-    public const SAFE = [
-        'read', 'upload_files', 'moderate_comments', 'manage_categories', 'manage_links',
-        'edit_posts', 'edit_others_posts', 'edit_published_posts', 'publish_posts',
-        'edit_pages', 'edit_others_pages', 'edit_published_pages', 'publish_pages',
-        'delete_posts', 'delete_others_posts', 'delete_published_posts',
-        'delete_pages', 'delete_others_pages', 'delete_published_pages',
-        'read_private_posts', 'edit_private_posts', 'delete_private_posts',
-        'read_private_pages', 'edit_private_pages', 'delete_private_pages',
-        'rank_math_onpage_analysis', 'rank_math_onpage_general', 'rank_math_onpage_snippet',
-        'rank_math_onpage_social', 'rank_math_onpage_advanced', 'export', 'list_users',
-        'gravityforms_view_entries', 'gravityforms_edit_forms', 'wpforms_view_entries',
-        'wpcf7_read_contact_forms', 'wpcf7_edit_contact_forms',
+    // Summary: Inherit actual WordPress and extension capabilities, with explicit exceptions.
+    // Issue: An editor-only ceiling removed settings, navigation and custom plugin privileges.
+    // Solution: Exclude only protected operations and resolve grants from this site's live roles.
+    private const FLOOR = [
+        'create_users', 'create_user', 'add_users', 'add_user', 'edit_users', 'promote_users',
+        'promote_user', 'delete_users', 'delete_user', 'remove_users', 'remove_user',
+        'manage_network_users', 'grant_super_admin', 'revoke_super_admin', 'super_admin',
+        'edit_files', 'edit_plugins', 'edit_themes', 'edit_plugin', 'edit_theme',
+        'install_plugins', 'upload_plugins', 'install_themes', 'upload_themes',
+        'update_plugins', 'update_themes', 'delete_plugins', 'delete_themes',
+        'create_app_password', 'list_app_passwords', 'read_app_password', 'edit_app_password',
+        'delete_app_password', 'delete_app_passwords', 'manage_ai_roles', 'hws_base_tools_manage_ai',
     ];
+
+    /** Collect grantable primitive names from real roles, including custom plugin capabilities. */
+    public static function grants(?array $roles = null): array {
+        $roles ??= wp_roles()->roles;
+        $known = [];
+        foreach ($roles as $name => $role) {
+            if (!str_starts_with($name, Roles::PREFIX)) {
+                $known += $role['capabilities'] ?? [];
+            }
+        }
+        $caps = array_diff(array_keys($known), self::FLOOR, array_keys($roles), ['do_not_allow']);
+        sort($caps, SORT_STRING);
+        return $caps;
+    }
 
     /** Recognize an assignment even when a role is missing or the user also has another role. */
     public static function assigned(\WP_User $user): array {
@@ -56,22 +70,32 @@ final class Access {
         if (!$base || !empty($role['locked'])) {
             return [];
         }
-        $policy = $role['policy'];
-        $caps = array_merge(array_keys(array_filter($base->capabilities)), $policy['grant']);
-        $denied = $policy['deny'];
-        if (self::noExport($policy)) {
-            $denied[] = 'export';
+        return self::resolve($base->capabilities, $role['policy'], self::grants());
+    }
+
+    /** Apply denials last. A removed site capability cannot survive in a saved grant. */
+    public static function resolve(array $base, array $policy, array $known): array {
+        $caps = array_unique(array_merge(array_keys(array_filter($base)), array_intersect($policy['grant'], $known)));
+        return array_values(array_filter($caps, static fn($cap) => !self::denied($cap, $policy)));
+    }
+
+    /** Test the original ability as well as WordPress's mapped primitives. */
+    public static function denied(string $cap, array $policy): bool {
+        if (in_array($cap, self::FLOOR, true) || in_array($cap, $policy['deny'], true)) {
+            return true;
         }
-        if ($policy['user_data']) {
-            array_push($denied, 'list_users', 'moderate_comments');
+        // Summary: Veto protected form capabilities before mapped primitives are checked.
+        // Issue: Contact Form 7 maps form access to ordinary editor abilities such as edit_posts.
+        // Solution: Match the original provider capability without suppressing ordinary posts.
+        if (Forms::blocked($cap, $policy)) {
+            return true;
         }
-        if ($policy['forms']) {
-            $denied = array_merge($denied, array_filter(self::SAFE, static fn($name) => preg_match('/^(gravityforms|wpforms|wpcf7)_/', $name)));
-        }
-        if (in_array('attachment', $policy['post_types'], true)) {
-            $denied[] = 'upload_files';
-        }
-        return array_values(array_unique(array_diff(array_intersect($caps, self::SAFE), $denied)));
+        // Summary: Classify file editing separately from media uploads.
+        // Issue: A blanket files check also rejected uploads on unrestricted roles.
+        // Solution: Check only the explicit attachment restriction for upload_files.
+        return ($cap === 'upload_files' && in_array('attachment', $policy['post_types'], true))
+            || ($policy['user_data'] && in_array($cap, ['list_users', 'moderate_comments', 'edit_user'], true))
+            || (self::noExport($policy) && preg_match('/(?:^|_)export(?:_|$)/i', $cap));
     }
 
     /** Never expose bulk data when even one record must be hidden. */
@@ -86,17 +110,9 @@ final class Access {
             return $required;
         }
         $policy = $role['policy'];
-        // Summary: Veto restricted provider capabilities before their mapped primitives are checked.
-        // Issue: Contact Form 7 maps form access to ordinary editorial abilities such as edit_posts.
-        // Solution: Inspect the original request after mapping, keeping editor rights on ordinary posts.
-        $providerDenied = $policy['forms'] && preg_match('/^(wpcf7|flamingo|cf7|wpforms|gravityforms|gf_|gform|elementor.*submission|hexa.*submission)/i', $ability);
-        // Summary: Classify file editing separately from safe media uploads.
-        // Issue: A blanket "files" check also rejected upload_files on unrestricted media roles.
-        // Solution: Keep the reviewed media primitive subject to the explicit attachment and denial checks.
-        $deny = $providerDenied || (in_array($ability, self::SAFE, true) && !in_array($ability, self::effective($role), true))
-            || !empty($role['locked']) || (is_multisite() && is_super_admin($id))
-            || in_array($ability, $policy['deny'], true)
-            || preg_match('/(?:^|_)(?:user|users|profile|application_passwords?|plugins?|themes?|files?|core|network|options|roles|capabilities|super_admin)(?:_|$)/', $ability) && !in_array($ability, ['list_users', 'upload_files'], true);
+        $deny = !empty($role['locked']) || (is_multisite() && is_super_admin($id))
+            || self::denied($ability, $policy)
+            || ($ability === 'edit_user' && (int) ($args[0] ?? 0) !== $id);
         if (in_array($ability, ['read_post', 'edit_post', 'delete_post', 'read_page', 'edit_page', 'delete_page',
             'add_post_meta', 'edit_post_meta', 'delete_post_meta', 'edit_attachment', 'delete_attachment'], true)) {
             $deny = $deny || Content::hidden((int) ($args[0] ?? 0), $policy);
@@ -112,10 +128,10 @@ final class Access {
         return $available && !self::assigned($user);
     }
 
-    /** Disallow external API logins through legacy XML-RPC as well. */
+    /** Refuse ambiguous assignments and network super administrators at sign-in. */
     public static function authenticate($user) {
         if ($user instanceof \WP_User && self::assigned($user)
-            && ((defined('XMLRPC_REQUEST') && XMLRPC_REQUEST) || !empty(self::role($user)['locked']))) {
+            && (!empty(self::role($user)['locked']) || (is_multisite() && is_super_admin($user->ID)))) {
             return new \WP_Error('ai_forbidden', 'This account cannot sign in here.');
         }
         return $user;

@@ -17,6 +17,27 @@ final class Forms {
         return false;
     }
 
+    /** Recognize provider actions, REST namespaces, dashboard slugs and capability prefixes. */
+    public static function blocked(string $name, array $policy): bool {
+        if (!$policy['forms']) {
+            return false;
+        }
+        $name = strtolower(ltrim($name, '/'));
+        $families = [
+            'gravity' => '~^(?:gravityforms|gravity_forms|gform|gf[/-]|gf_|rg_)~',
+            'cf7' => '~^(?:contact-form-7|wpcf7|flamingo|cf7|cfdb7)~',
+            'wpforms' => '~^wpforms~',
+            'elementor' => '~^(?:e-form-submissions|elementor_ajax$|elementor.*(?:form|submission)|e_submissions)~',
+            'core' => '~^(?:hws[-_]base[-_]tools|hexa).*?(?:form[-_]protection|newsletter|submission)~',
+        ];
+        foreach ($families as $provider => $pattern) {
+            if (self::protected($policy, $provider) && preg_match($pattern, $name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Cover form collections and entry post types even when opened via WordPress itself. */
     public static function types(array $policy): array {
         $types = $policy['post_types'];

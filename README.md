@@ -20,25 +20,25 @@ Shared WordPress site configuration, administration, and operational tooling for
 - **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
 - **Code** — [AI module](src/AI/AiModule.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php) and [asset rules](docs/asset-loading.md).
 
-AI users cannot open or change AI settings, manage users or their own profile or role, use application passwords, install or control plugins and themes, edit files or run unfiltered HTML. Only reviewed WordPress content actions are available. Other plugin screens, REST endpoints and AJAX actions are closed by default.
+AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They may activate and deactivate installed plugins, manage settings and use menus, widgets, the Customizer and plugin features when their role permits it. Grant these powers only to trusted accounts. Deactivating a security plugin can remove its protections.
 
 #### How to create an AI role
 
 Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
 
-The current starting role supplies only permitted abilities. Grants add to that set. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
+The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
 
 #### How to write the restriction file
 
 Save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
 
-version is the integer 1. grant and deny are arrays of capability names. Use only the grant list below. deny, options and ajax use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks the exact action.
+version is the integer 1. grant and deny are arrays of capability names. Use the current grant list on the AI tab. Capability names come from roles registered on this site. A removed capability stops granting access. Unknown grants and mandatory prohibitions are refused. deny, options and ajax use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks the exact action.
 
 screens and menus accept admin PHP basenames or page slugs (the same characters with an optional .php ending). Both hide links and refuse direct requests. post_types uses lowercase letters, digits, underscores or hyphens, at most 20 characters. post_ids contains positive integer IDs. Children such as revisions inherit protection. rest uses slash-prefixed paths without a trailing slash, query or /wp-json prefix. Each segment uses letters, digits, underscores or hyphens. A path covers its descendants.
 
-forms uses provider:key. Choose gravity, cf7, elementor, wpforms or core. Use an internal form or widget ID (letters, digits, underscores or hyphens) or * for every form. A protected form also closes shared entry managers, add-ons and exports that cannot isolate it safely. user_data accepts list, emails and personal. Any one closes shared directories, profiles, author details and comments together. exports is a boolean, default false. Any hidden records also close bulk export. file_editing is always true and cannot be disabled.
+forms uses provider:key. Choose gravity, cf7, elementor, wpforms or core. Use an internal form or widget ID (letters, digits, underscores or hyphens) or * for every form. A protected form closes that provider’s shared entry managers, add-ons and exports when they cannot isolate it safely. user_data accepts list, emails and personal. Any one closes shared directories, profiles, author details and comments together. exports is a boolean, default false. Any hidden records also close bulk export. file_editing is always true and cannot be disabled.
 
-Start the example from Editor. It adds advanced on-page SEO access where supported. Replace sample patient types and add actual post IDs, private options and site-specific paths. Review every custom data source and public page with your privacy officer before use. This HIPAA example is a starting point, not a compliance guarantee. Public content, direct file URLs, database access and third-party code that bypasses WordPress permission checks need independent controls.
+Start the example from Administrator. General Settings, Menus and unrelated plugin settings stay available. The example blocks sensitive forms and entries, personal data, exports and the named resources. It also blocks the all-options listing while allowing authorized settings saves. Replace sample patient types and add actual post IDs, private options and site-specific paths. Review every custom data source and public page with your privacy officer before use. This HIPAA example is a starting point, not a compliance guarantee. Public content, direct file URLs, database access and third-party code that bypasses WordPress permission checks need independent controls.
 
 #### How to create an AI user
 
@@ -46,42 +46,43 @@ Select a saved AI role, enter a unique username and account email, then generate
 
 #### Complete version 1 example
 
-Permitted grant names include only `read`, `upload_files`, `moderate_comments`, `manage_categories`, `manage_links`, `edit_posts`, `edit_others_posts`, `edit_published_posts`, `publish_posts`, `edit_pages`, `edit_others_pages`, `edit_published_pages`, `publish_pages`, `delete_posts`, `delete_others_posts`, `delete_published_posts`, `delete_pages`, `delete_others_pages`, `delete_published_pages`, `read_private_posts`, `edit_private_posts`, `delete_private_posts`, `read_private_pages`, `edit_private_pages`, `delete_private_pages`, `rank_math_onpage_analysis`, `rank_math_onpage_general`, `rank_math_onpage_snippet`, `rank_math_onpage_social`, `rank_math_onpage_advanced`, `export`, `list_users`, `gravityforms_view_entries`, `gravityforms_edit_forms`, `wpforms_view_entries`, `wpcf7_read_contact_forms`, `wpcf7_edit_contact_forms`. The starting role also passes through this list. The account inspector lists the resulting abilities. WordPress and site code can still refuse an operation on a particular item.
+Choose Administrator and upload this complete example. To grant a custom capability, copy its exact name from the list on the AI tab. The inspector shows the resulting abilities. The policy applies to the starting role dynamically, including future plugin capabilities. Recheck the role when installing plugins. WordPress and site code can still refuse individual operations.
 
 ```json
 {
   "version": 1,
-  "grant": [
-    "manage_categories",
-    "rank_math_onpage_advanced"
-  ],
+  "grant": [],
   "deny": [
     "export",
     "import",
     "list_users",
     "moderate_comments",
-    "manage_options",
     "read_private_posts",
     "read_private_pages",
     "edit_private_posts",
     "edit_private_pages",
     "delete_private_posts",
-    "delete_private_pages",
-    "edit_theme_options",
-    "view_site_health_checks"
+    "delete_private_pages"
   ],
   "screens": [
     "users.php",
     "tools.php",
     "export.php",
-    "options-general.php",
-    "edit-comments.php"
+    "edit-comments.php",
+    "profile.php",
+    "user-edit.php",
+    "export-personal-data.php",
+    "erase-personal-data.php"
   ],
   "menus": [
     "gf_edit_forms",
     "wpcf7",
     "wpforms-overview",
-    "e-form-submissions"
+    "e-form-submissions",
+    "flamingo_inbound",
+    "wpforms-entries",
+    "gf_entries",
+    "gf_export"
   ],
   "post_types": [
     "patient",
@@ -123,7 +124,10 @@ Permitted grant names include only `read`, `upload_files`, `moderate_comments`, 
     "export-personal-data",
     "wp-privacy-export-personal-data",
     "get-comments",
-    "query-attachments"
+    "query-attachments",
+    "autocomplete-user",
+    "get-users",
+    "wp-privacy-erase-personal-data"
   ],
   "exports": true,
   "file_editing": true
@@ -820,7 +824,7 @@ Install the repository as `wp-content/plugins/hws-base-tools`, activate `hws-bas
 
 ## Development
 
-Run the complete static, unit, architecture, Core-integrity, and PHP-lint suite with:
+Run the complete static, unit, architecture, Core-integrity and PHP-lint suite only as a standalone PHP CLI process from the plugin directory. Do not load this runner through WordPress or WP-CLI. Its test doubles redeclare WordPress functions and terminate that process.
 
 ```bash
 php tests/run.php

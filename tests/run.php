@@ -1,5 +1,5 @@
 <?php
-
+/** Standalone PHP CLI only. Loading inside WordPress redeclares core functions and stops that process. */
 declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || define( 'ABSPATH', dirname( __DIR__ ) . '/' );

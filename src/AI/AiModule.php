@@ -54,6 +54,7 @@ final class AiModule implements ModuleInterface {
         add_filter('users_pre_query', [Content::class, 'users'], PHP_INT_MAX);
         add_filter('comments_pre_query', [Content::class, 'users'], PHP_INT_MAX);
         add_filter('pre_option', [Content::class, 'option'], PHP_INT_MAX, 2);
+        add_filter('allowed_options', [Content::class, 'allowedOptions'], PHP_INT_MAX);
         add_filter('pre_update_option', [Content::class, 'update'], PHP_INT_MAX, 3);
         foreach (['the_author', 'the_author_posts_link', 'get_the_author_display_name', 'get_the_author_user_email',
             'get_the_author_first_name', 'get_the_author_last_name', 'get_the_author_description', 'get_avatar'] as $hook) {

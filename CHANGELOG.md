@@ -1,3 +1,7 @@
+# 13.77.1 - 2026-12-23
+
+- Preserve the selected role’s full permissions and installed plugin grants. Enforce explicit denials and the mandatory AI account and file protections. Update the Administrator privacy example and standalone test instructions.
+
 # 13.77.0 - 2026-12-23
 
 - Add AI roles with versioned JSON restrictions, protected accounts, optional credential delivery, activity records and a downloadable privacy example.

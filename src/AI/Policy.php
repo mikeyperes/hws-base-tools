@@ -32,7 +32,7 @@ final class Policy {
     }
 
     /** Reject ambiguous encodings, duplicate keys, unknown fields and executable markup together. */
-    public static function parse(string $json): array {
+    public static function parse(string $json, ?array $grantable = null): array {
         if (strlen($json) > self::LIMIT) {
             throw new \InvalidArgumentException('file: maximum size is 65,536 bytes.');
         }
@@ -58,6 +58,10 @@ final class Policy {
         if (($data['version'] ?? null) !== 1) {
             $errors[] = 'version: exactly the integer 1 is required.';
         }
+        // Summary: Check uploaded grants against the actual site.
+        // Issue: Fixed editor capabilities excluded plugin-defined privileges.
+        // Solution: Resolve the available names once per document, never from user-supplied grants.
+        $grantable ??= !empty($data['grant']) ? Access::grants() : [];
         foreach ($data as $name => $values) {
             if ($name === 'version') {
                 continue;
@@ -79,7 +83,7 @@ final class Policy {
             $seen = [];
             foreach ($values as $index => $value) {
                 $field = $name . '[' . $index . ']';
-                if (!self::valid($name, $value)) {
+                if (!self::valid($name, $value, $grantable)) {
                     $errors[] = "$field: invalid value. See the file rules.";
                 } elseif (isset($seen[$value])) {
                     $errors[] = "$field: duplicate value.";
@@ -95,7 +99,7 @@ final class Policy {
     }
 
     /** Match the same identifiers that the request guards compare. */
-    private static function valid(string $field, mixed $value): bool {
+    private static function valid(string $field, mixed $value, array $grantable): bool {
         if ($field === 'post_ids') {
             return is_int($value) && $value > 0;
         }
@@ -108,7 +112,7 @@ final class Policy {
             'rest' => (bool) preg_match('~^(/[a-zA-Z0-9_-]+)+$~D', $value),
             'screens', 'menus' => (bool) preg_match('/^[a-zA-Z0-9_-]+(?:\.php)?$/D', $value),
             'post_types' => (bool) preg_match('/^[a-z0-9_-]{1,20}$/D', $value),
-            'grant' => in_array($value, Access::SAFE, true),
+            'grant' => in_array($value, $grantable, true),
             default => (bool) preg_match('/^[a-zA-Z0-9_-]+$/D', $value),
         };
     }

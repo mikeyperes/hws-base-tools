@@ -1,36 +1,37 @@
 {
   "version": 1,
-  "grant": [
-    "manage_categories",
-    "rank_math_onpage_advanced"
-  ],
+  "grant": [],
   "deny": [
     "export",
     "import",
     "list_users",
     "moderate_comments",
-    "manage_options",
     "read_private_posts",
     "read_private_pages",
     "edit_private_posts",
     "edit_private_pages",
     "delete_private_posts",
-    "delete_private_pages",
-    "edit_theme_options",
-    "view_site_health_checks"
+    "delete_private_pages"
   ],
   "screens": [
     "users.php",
     "tools.php",
     "export.php",
-    "options-general.php",
-    "edit-comments.php"
+    "edit-comments.php",
+    "profile.php",
+    "user-edit.php",
+    "export-personal-data.php",
+    "erase-personal-data.php"
   ],
   "menus": [
     "gf_edit_forms",
     "wpcf7",
     "wpforms-overview",
-    "e-form-submissions"
+    "e-form-submissions",
+    "flamingo_inbound",
+    "wpforms-entries",
+    "gf_entries",
+    "gf_export"
   ],
   "post_types": [
     "patient",
@@ -72,7 +73,10 @@
     "export-personal-data",
     "wp-privacy-export-personal-data",
     "get-comments",
-    "query-attachments"
+    "query-attachments",
+    "autocomplete-user",
+    "get-users",
+    "wp-privacy-erase-personal-data"
   ],
   "exports": true,
   "file_editing": true
