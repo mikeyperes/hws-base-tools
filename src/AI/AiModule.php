@@ -92,10 +92,16 @@ final class AiModule implements ModuleInterface {
         return Forms::wpforms(true, $data) ? $data : [];
     }
 
-    /** Load the client only when the administrator opens the AI tab. */
+    /** Tie the address to the file itself, because site caches keep one address for a year. */
+    private static function version(string $file): string {
+        return PluginMetadata::VERSION . '.' . (int) filemtime(PluginMetadata::root_path() . '/assets/admin/' . $file);
+    }
+
+    /** Load the script and stylesheet only when the administrator opens the AI tab. */
     public static function assets(): void {
         if (($_GET['page'] ?? '') === PluginMetadata::ADMIN_PAGE_SLUG && ($_GET['tab'] ?? '') === 'ai' && Roles::admin()) {
-            wp_enqueue_script('hws-base-tools-ai', plugins_url('assets/admin/ai.js', PluginMetadata::plugin_file()), [], PluginMetadata::VERSION, true);
+            wp_enqueue_style('hws-base-tools-ai', plugins_url('assets/admin/ai.css', PluginMetadata::plugin_file()), ['dashicons'], self::version('ai.css'));
+            wp_enqueue_script('hws-base-tools-ai', plugins_url('assets/admin/ai.js', PluginMetadata::plugin_file()), [], self::version('ai.js'), true);
         }
     }
 }

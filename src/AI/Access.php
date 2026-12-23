@@ -18,6 +18,13 @@ final class Access {
         'update_plugins', 'update_themes', 'delete_plugins', 'delete_themes',
         'create_app_password', 'list_app_passwords', 'read_app_password', 'edit_app_password',
         'delete_app_password', 'delete_app_passwords', 'manage_ai_roles', 'hws_base_tools_manage_ai',
+        // Summary: Hold back powers over server files, WordPress itself and other people's sign-in.
+        // Issue: An Administrator-based role could edit .htaccess, update WordPress and switch off a colleague's two-factor sign-in.
+        // Solution: Name them in this one list, so inheritance, uploaded grants and the screens all follow it.
+        // The matching abilities for the account's own two-factor sign-in stay available.
+        // Test: AiPolicyTest, "AI protected even on Administrator".
+        'update_core', 'unfiltered_upload', 'rank_math_edit_htaccess', 'rank_math_role_manager',
+        'wf2fa_activate_2fa_others', 'wfls_manage_passkey_others',
     ];
 
     /** Collect grantable primitive names from real roles, including custom plugin capabilities. */

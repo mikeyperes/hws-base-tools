@@ -1,3 +1,8 @@
+# 13.78.0 - 2026-12-23
+
+- Redesign the AI tab in one column: first steps, compact role rows with plain-word abilities, field-level errors, the example file under the file field, a one-time password panel, readable limits, instructions and activity.
+- Add six abilities to the permanent AI limits: WordPress updates, blocked file types, Rank Math .htaccess editing and role manager, and other people's two-factor sign-in and passkeys. Refuse the matching saves on direct requests, including Wordfence grace periods. An AI account can still set up its own two-factor sign-in.
+
 # 13.77.2 - 2026-12-23
 
 - Keep account registration, role definitions, administrator addresses and network administrators protected for every AI account. Block listed code, file and database tools and show installed matches on the AI tab.

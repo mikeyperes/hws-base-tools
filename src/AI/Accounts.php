@@ -16,11 +16,23 @@ final class Accounts {
         $recipient = strtolower(trim((string) ($input['recipient'] ?? get_option('admin_email'))));
         $mail = ($input['send'] ?? '') === '1';
         $password = (string) ($input['password'] ?? '');
-        if (!validate_username($login) || $login !== sanitize_user($login, true) || !is_email($email) || ($mail && !is_email($recipient))) {
-            throw new \InvalidArgumentException('Enter a valid username, account email and, if selected, delivery address.');
+        if (!validate_username($login) || $login !== sanitize_user($login, true)) {
+            throw new FieldError('login', 'Use letters, numbers, spaces and . - _ @ only.');
+        }
+        if (username_exists($login)) {
+            throw new FieldError('login', 'This username is already taken.');
+        }
+        if (!is_email($email)) {
+            throw new FieldError('email', 'Enter a complete email address, such as name@example.com.');
+        }
+        if (email_exists($email)) {
+            throw new FieldError('email', 'Another account already uses this email address.');
         }
         if (strlen($password) < 16 || strlen($password) > 256 || trim($password) !== $password || preg_match('/[\x00-\x1f]/', $password)) {
-            throw new \InvalidArgumentException('Use a 16–256 byte password without control characters or surrounding spaces.');
+            throw new FieldError('password', 'Use 16 to 256 characters, with no space at the start or end.');
+        }
+        if ($mail && !is_email($recipient)) {
+            throw new FieldError('recipient', 'Enter a complete email address, such as name@example.com.');
         }
         $id = wp_insert_user(['user_login' => $login, 'user_email' => $email, 'role' => $slug, 'user_pass' => $password]);
         if (is_wp_error($id)) {
@@ -37,6 +49,6 @@ final class Accounts {
             Roles::log($sent ? 'AI sign-in details emailed' : 'AI sign-in email failed', ['address' => $recipient]);
             $message .= $sent ? ' Email accepted for delivery.' : ' Email failed. Copy the password now.';
         }
-        return ['message' => $message, 'user' => $id];
+        return ['message' => $message, 'user' => $id, 'login' => $login, 'mail' => $mail ? ($sent ? 'sent' : 'failed') : 'off'];
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace HWS\BaseTools\AI;
 
 use Hexa\PluginCore\ActivityLog\{ActivityLogConfig, ActivityLogEntry, ActivityLogger};
+use Hexa\PluginCore\WpAdminAjax\AjaxFailure;
 
 /** Account assignments persist, but no administrative capability is written into a WordPress role. */
 final class Roles {
@@ -82,6 +83,9 @@ final class Roles {
         try {
             wp_cache_delete(self::OPTION, 'options');
             return self::change(wp_unslash($_POST));
+        } catch (FieldError $e) {
+            // Core sends the extra keys with its normal refusal, so the screen can place each line.
+            throw new AjaxFailure($e->getMessage(), 400, 'invalid', ['field' => $e->field, 'errors' => $e->lines]);
         } catch (\InvalidArgumentException $e) {
             return new \WP_Error('invalid', $e->getMessage());
         } catch (\Throwable $e) {
@@ -98,7 +102,7 @@ final class Roles {
         $slug = (string) ($input['role'] ?? '');
         $role = $roles[$slug] ?? null;
         if ($action !== 'create' && (!$role || (int) ($input['revision'] ?? 0) !== count($role['history']))) {
-            throw new \InvalidArgumentException('Role changed or unavailable. Refresh to review the latest version.');
+            throw new \InvalidArgumentException('This role was changed or deleted somewhere else. Reload the page to see the latest version.');
         }
         if ($action === 'user') {
             return Accounts::create($slug, $input);
@@ -129,12 +133,15 @@ final class Roles {
             } elseif (in_array($action, ['create', 'edit'], true)) {
                 $name = trim(sanitize_text_field($input['name'] ?? ''));
                 $base = (string) ($input['base'] ?? '');
-                if ($name === '' || strlen($name) > 80 || !isset(self::bases()[$base])) {
-                    throw new \InvalidArgumentException('Provide a role name (1–80 bytes) and an existing starting role.');
+                if ($name === '' || strlen($name) > 80) {
+                    throw new FieldError('name', 'Enter a name of up to 80 characters.');
+                }
+                if (!isset(self::bases()[$base])) {
+                    throw new FieldError('base', 'Choose a starting role that exists on this site.');
                 }
                 foreach (wp_roles()->get_names() as $id => $label) {
                     if (($action === 'create' || $id !== $slug) && strcasecmp($name, $label) === 0) {
-                        throw new \InvalidArgumentException('Choose a unique role name.');
+                        throw new FieldError('name', 'Another role already has this name. Choose a different one.');
                     }
                 }
                 if ($action === 'create') {
@@ -142,7 +149,11 @@ final class Roles {
                     $event = 'AI role created';
                     $role = ['history' => [], 'policy' => Policy::parse('{"version":1}')];
                 }
-                $policy = $uploaded ? Policy::upload($file) : $role['policy'];
+                try {
+                    $policy = $uploaded ? Policy::upload($file) : $role['policy'];
+                } catch (\InvalidArgumentException $e) {
+                    throw new FieldError('policy', Policy::lines($e->getMessage()));
+                }
                 $role['name'] = $name;
                 $role['base'] = $base;
             } else {

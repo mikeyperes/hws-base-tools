@@ -18,17 +18,36 @@ Shared WordPress site configuration, administration, and operational tooling for
 - **Does** — Administrators manage dedicated AI roles, replace or restore their restriction files and create users. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
 - **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI roles and users. Restrictions start when you create a role. WordPress stores the definitions in `hws_base_tools_ai_roles`. Only accounts assigned an AI role are affected.
 - **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
-- **Code** — [AI module](src/AI/AiModule.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php) and [asset rules](docs/asset-loading.md).
+- **Style** — `assets/admin/ai.css`, scoped to `#hws-ai`, adds spacing, focus and the role row to Hexa WP Core's cards, folds, fields, notices and buttons.
+- **Code** — [AI module](src/AI/AiModule.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
 
-AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They cannot change registration, the default role, administrator email addresses, role definitions or network administrators. They cannot open, use, activate or deactivate listed plugins that can run code, edit files or replace the database. These limits apply even with no restriction file. Other settings and plugin controls follow the role and its restrictions.
+The tab is one column: what an AI role is and three steps, the roles, the two forms, the permanent limits, the instructions and the activity. A role row shows its name, starting role, number of users and file. Opening it shows what the role can and cannot do in plain words, the file with who uploaded it and when, exact ability names, editing, earlier versions with restore, and deletion.
+
+#### Permanent limits
+
+These apply to every AI account, with or without a file. A file cannot lift them. `Access::FLOOR` is the one list of abilities. `Requests` and `Content` refuse the matching saves on direct requests.
+
+| Area | An AI account can never |
+| --- | --- |
+| AI roles | open the AI section or change a role or its file |
+| Users | create, edit, promote, remove or delete anyone, or change its own role |
+| Sign-in | create application passwords, or change another person's two-factor sign-in or passkeys, including resetting or ending their grace period in Wordfence |
+| Plugins and themes | install, update, delete or edit the files of one |
+| Server files | edit files, including `.htaccess` through Rank Math (`rank_math_edit_htaccess`), or upload blocked file types (`unfiltered_upload`) |
+| WordPress | update it (`update_core`) or change its automatic updates |
+| Protected settings | change registration, the default role, administrator email addresses, role definitions or Rank Math's role manager (`rank_math_role_manager`) |
+| Networks | act as a network administrator |
+| Listed plugins | open, use, activate or deactivate plugins that run code, edit files or replace the database |
+
+An AI account can still set up two-factor sign-in for itself (`wf2fa_activate_2fa_self`). `wf2fa_activate_2fa_others` and `wfls_manage_passkey_others` are never available. Other settings follow the role and its file, including the site's general two-factor settings (`wf2fa_manage_settings`), which a file can deny.
 
 #### How to create an AI role
 
-Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
+Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional JSON file. The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role and read what it can and cannot do, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
 
-Review the installed tools listed under Permanent limits before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
+Review the installed tools listed under “What no AI role can ever do” before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
 
-General Settings can save ordinary changes. WordPress ignores protected fields in that form and rejects direct requests to change them. The permanent write limits protect users_can_register, default_role, admin_email, new_admin_email, role definitions ending in user_roles and multisite registration and site administrators. The file still controls which settings an account can read.
+General Settings can save ordinary changes. WordPress ignores protected fields in that form and rejects direct requests to change them. The permanent write limits protect users_can_register, default_role, admin_email, new_admin_email, role definitions ending in user_roles and multisite registration, site administrators and the three `auto_update_core_*` choices. The file still controls which settings an account can read.
 
 The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
 

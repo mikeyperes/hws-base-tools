@@ -84,7 +84,8 @@ final class Policy {
             foreach ($values as $index => $value) {
                 $field = $name . '[' . $index . ']';
                 if (!self::valid($name, $value, $grantable)) {
-                    $errors[] = "$field: invalid value. See the file rules.";
+                    $errors[] = "$field: " . self::shown($value) . ($name === 'grant'
+                        ? ' is not an ability this site can give an AI role.' : ' is not in the accepted form.');
                 } elseif (isset($seen[$value])) {
                     $errors[] = "$field: duplicate value.";
                 } else {
@@ -96,6 +97,19 @@ final class Policy {
             throw new \InvalidArgumentException(implode("\n", $errors));
         }
         return $data + ['exports' => false, 'file_editing' => true] + array_fill_keys(array_keys(self::LABELS), []);
+    }
+
+    /** Quote a refused value briefly, so the administrator can find it in the file. */
+    private static function shown(mixed $value): string {
+        return is_scalar($value) ? '"' . substr((string) (is_bool($value) ? var_export($value, true) : $value), 0, 60) . '"' : 'this value';
+    }
+
+    /** Turn the parser's message into one readable line per problem, counting list items from one. */
+    public static function lines(string $message): array {
+        return array_map(static function (string $line): string {
+            $line = preg_replace_callback('/^([a-z_]+)\[(\d+)\]:/', static fn($m) => $m[1] . ', item ' . ($m[2] + 1) . ':', $line);
+            return str_starts_with($line, 'file: ') ? ucfirst(substr($line, 6)) : $line;
+        }, explode("\n", $message));
     }
 
     /** Match the same identifiers that the request guards compare. */

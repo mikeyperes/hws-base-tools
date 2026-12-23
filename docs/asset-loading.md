@@ -3,10 +3,12 @@
 ## AI administration
 
 Only an authorized administrator on `options-general.php?page=hws-core-tools&tab=ai`
-loads `hws-base-tools-ai` from `assets/admin/ai.js`. The dashboard's full-page
-navigation guard loads it when switching from another tab. Core supplies the
-cards, toggles and action buttons. There is no visitor script or stylesheet.
-Compare script handles on the homepage, a post, a regular page, another settings
+loads the `hws-base-tools-ai` script and stylesheet from `assets/admin/ai.js`
+and `assets/admin/ai.css`. Their addresses carry the file's time, so a cache
+never pairs an old file with a new page. The dashboard's full-page navigation
+guard loads them when switching from another tab. Core supplies the cards,
+folds, toggles, notices and action buttons. Visitors get no script or stylesheet.
+Compare script and style handles on the homepage, a post, a regular page, another settings
 tab and the AI tab. Only the last should include the AI handle.
 
 Knowledge Base and FAQ rendering adds no script, stylesheet or global inline

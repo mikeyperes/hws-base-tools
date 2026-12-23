@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Access, Content, Forms, Policy, Requests, RestrictedPlugins};
+use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Access', 'Content', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles'] as $name) {
+        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -35,11 +35,13 @@ final class AiPolicyTest {
         // Summary: Test real role inheritance and both directions of the permission boundary.
         // Issue: The former suite treated all settings and plugin permissions as inherently unsafe.
         // Solution: Exercise the same capability resolver with site-specific, denied and permanent rules.
-        $ordinary = ['manage_options', 'activate_plugins', 'edit_theme_options', 'switch_themes', 'update_core',
+        $ordinary = ['manage_options', 'activate_plugins', 'edit_theme_options', 'switch_themes', 'wf2fa_activate_2fa_self', 'rank_math_general',
             'unfiltered_html', 'manage_woocommerce', 'custom_plugin_options', 'upload_files', 'customize'];
         $floor = ['create_users','edit_users','delete_users','promote_users','install_plugins','edit_plugins',
             'edit_themes','update_plugins','delete_plugins','install_themes','update_themes','delete_themes',
-            'grant_super_admin','create_app_password','edit_files'];
+            'grant_super_admin','create_app_password','edit_files',
+            'update_core','unfiltered_upload','rank_math_edit_htaccess','rank_math_role_manager',
+            'wf2fa_activate_2fa_others','wfls_manage_passkey_others'];
         $base = array_fill_keys(array_merge($ordinary, $floor), true);
         $known = Access::grants(['administrator' => ['capabilities' => $base]]);
         $resolved = Access::resolve($base, $defaults, $known);
@@ -67,9 +69,28 @@ final class AiPolicyTest {
         // Solution: Verify the no-file policy, tool entry points and both directions of plugin membership changes.
         foreach (['users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'adminhash',
             'wp_user_roles', 'wp_15_user_roles', 'user_roles', 'registration', 'registrationnotification',
-            'site_admins', 'add_new_users', 'DEFAULT_ROLE'] as $key) {
+            'site_admins', 'add_new_users', 'DEFAULT_ROLE', 'auto_update_core_dev', 'auto_update_core_minor',
+            'auto_update_core_major'] as $key) {
             expect_true(Content::privateOption($key, $defaults), 'AI permanent option protection ' . $key);
         }
+        // Summary: Hold the line on server files, WordPress updates and other people's sign-in security.
+        // Issue: These saves run under general permissions or share an address with ordinary settings.
+        // Solution: Check the refusal and the ordinary neighbour of each one together.
+        expect_true(!Requests::screen('update-core.php', '', '', $defaults), 'AI cannot open WordPress updates');
+        expect_true(!Requests::screen('admin.php', 'rank-math-role-manager', '', $defaults), 'AI Rank Math role manager closed');
+        expect_true(Requests::screen('admin.php', 'rank-math-options-general', '', $defaults), 'AI Rank Math general settings stay open');
+        expect_true(Requests::serverSave(['type' => 'roleCapabilities', 'settings' => []]), 'AI Rank Math role save refused');
+        expect_true(Requests::serverSave(['type' => 'general', 'settings' => ['htaccess_allow_editing' => true]]), 'AI Rank Math .htaccess save refused');
+        expect_true(Requests::serverSave(['htaccess_accept_changes' => '1']), 'AI Rank Math older .htaccess form refused');
+        expect_true(!Requests::serverSave(['type' => 'general', 'settings' => ['htaccess_allow_editing' => false, 'breadcrumbs' => 'on']]), 'AI Rank Math ordinary save allowed');
+        foreach (['activate' => 'user', 'deactivate' => 'user', 'regenerate' => 'user', 'begin_passkey_registration' => 'user',
+            'finish_passkey_registration' => 'user', 'remove_passkey' => 'user', 'set_passkey_password_auth' => 'user',
+            'reset_2fa_grace_period' => 'user_id', 'revoke_2fa_grace_period' => 'user_id'] as $save => $field) {
+            expect_true(!Requests::signIn('wordfence_ls_' . $save, [$field => '7'], 9), 'AI sign-in security refused for others ' . $save);
+            expect_true(Requests::signIn('wordfence_ls_' . $save, [$field => '9'], 9), 'AI sign-in security kept for itself ' . $save);
+            expect_true(!Requests::signIn('wordfence_ls_' . $save, [], 9) && !Requests::signIn('wordfence_ls_' . $save, [$field => ['9']], 9), 'AI sign-in security needs one account ' . $save);
+        }
+        expect_true(Requests::signIn('custom_plugin_save', [], 9), 'AI sign-in security leaves other saves alone');
         expect_true(!Content::privateOption('start_of_week', $defaults), 'AI can save harmless General fields');
         expect_true(Content::privateOption('harmless', ['options' => ['harmless']] + $defaults), 'AI file can restrict additional settings');
         foreach (['snippets', 'add-snippet', 'edit-snippet', 'snippets-settings', 'import-code-snippets',
@@ -105,6 +126,13 @@ final class AiPolicyTest {
         foreach ($floor as $cap) {
             expect_true(!in_array($cap, $resolved, true), 'AI protected even on Administrator ' . $cap);
         }
+        $words = Abilities::summary(['edit_posts', 'level_3', 'edit_published_posts', 'custom_plugin_options'], ['edit_posts', 'publish_posts', 'upload_files', 'custom_plugin_options']);
+        expect_true($words['can'] === ['Posts' => 'write and edit its own'], 'AI summary lists only held abilities');
+        expect_true($words['cannot'] === ['Posts' => 'publish', 'Media' => 'upload images and files'], 'AI summary lists what is missing on this site');
+        expect_true($words['other'] === 1, 'AI summary counts abilities added by other plugins');
+        expect_true(Policy::lines("file: invalid JSON.\nscreens[0]: duplicate value.") === ['Invalid JSON.', 'screens, item 1: duplicate value.'], 'AI file errors read one per line and count from one');
+        $error = new FieldError('policy', ['First.', 'Second.']);
+        expect_true($error->field === 'policy' && $error->lines === ['First.', 'Second.'] && $error->getMessage() === "First.\nSecond.", 'AI field errors keep their field and lines');
         foreach (array_merge($floor, ['administrator','unknown_capability']) as $cap) {
             self::reject(json_encode(['version' => 1, 'grant' => [$cap]]), 'grant[0]');
         }

@@ -10,10 +10,22 @@ final class Requests {
     // Issue: The previous fixed set of allowed routes shut out settings, menus and third-party tools.
     // Solution: Match protected operations explicitly and then apply the document's resource rules.
     private const BLOCKED_SCREENS = ['user-new.php', 'user-edit.php', 'plugin-install.php',
-        'theme-install.php', 'plugin-editor.php', 'theme-editor.php', 'authorize-application.php'];
+        'theme-install.php', 'plugin-editor.php', 'theme-editor.php', 'authorize-application.php',
+        'update-core.php', 'rank-math-role-manager'];
     private const BLOCKED_ACTIONS = ['add-user', 'create-user', 'delete-user', 'promote-user', 'save-user',
         'install-plugin', 'install-theme', 'update-plugin', 'update-theme', 'delete-plugin', 'delete-theme',
         'edit-theme-plugin-file', 'create-application-password', 'delete-application-password', 'delete-application-passwords'];
+
+    // Summary: Name the Wordfence saves that change an account's second sign-in step, with the field naming the account.
+    // Issue: Two of them reset or end another person's grace period under the general settings permission.
+    // Solution: Compare the account itself, so an AI account can still set up its own two-factor sign-in.
+    // Test: AiPolicyTest, "AI sign-in security".
+    private const SIGN_IN_ACTIONS = [
+        'wordfence_ls_activate' => 'user', 'wordfence_ls_deactivate' => 'user', 'wordfence_ls_regenerate' => 'user',
+        'wordfence_ls_begin_passkey_registration' => 'user', 'wordfence_ls_finish_passkey_registration' => 'user',
+        'wordfence_ls_remove_passkey' => 'user', 'wordfence_ls_set_passkey_password_auth' => 'user',
+        'wordfence_ls_reset_2fa_grace_period' => 'user_id', 'wordfence_ls_revoke_2fa_grace_period' => 'user_id',
+    ];
 
     /** End direct requests without reflecting query parameters or protected values. */
     public static function refuse(): void {
@@ -23,11 +35,28 @@ final class Requests {
         wp_die('AI role access denied.', 'Access denied', ['response' => 403]);
     }
 
+    /** Refuse a sign-in security save unless it names the account that sent it. */
+    public static function signIn(string $action, array $input, int $self): bool {
+        $field = self::SIGN_IN_ACTIONS[$action] ?? '';
+        return $field === '' || ($self > 0 && is_scalar($input[$field] ?? null) && (int) $input[$field] === $self);
+    }
+
+    /** Recognize Rank Math's .htaccess and role saves, in its current endpoint and its older form. */
+    public static function serverSave(array $input): bool {
+        // Summary: Detect the two Rank Math saves that reach beyond search engine settings.
+        // Issue: They share one address with ordinary SEO settings, so blocking the address would block those too.
+        // Solution: Refuse only the role type and a save that switches .htaccess editing on.
+        // Test: AiPolicyTest, "AI Rank Math".
+        $settings = is_array($input['settings'] ?? null) ? $input['settings'] : [];
+        return ($input['type'] ?? '') === 'roleCapabilities' || !empty($settings['htaccess_allow_editing'])
+            || !empty($input['htaccess_accept_changes']);
+    }
+
     /** Apply identical menu and direct-address checks, including custom post type screens. */
     public static function screen(string $file, string $page, string $type, array $policy): bool {
         $blocked = array_merge($policy['screens'], $policy['menus']);
         if (RestrictedPlugins::matches('screens', $page) || RestrictedPlugins::matches('screens', $file)
-            || in_array($file, self::BLOCKED_SCREENS, true) || in_array($file, $blocked, true)
+            || in_array($file, self::BLOCKED_SCREENS, true) || in_array($page, self::BLOCKED_SCREENS, true) || in_array($file, $blocked, true)
             || in_array($page, $blocked, true) || Forms::blocked($page, $policy)
             || (Access::noExport($policy) && preg_match('/(?:^|[_-])export(?:[_-]|$)/i', $page))
             || in_array($type, Forms::types($policy), true) || in_array($type, $blocked, true)) {
@@ -67,7 +96,7 @@ final class Requests {
         if (!is_admin()) {
             return;
         }
-        if (RestrictedPlugins::blocked($_GET) || RestrictedPlugins::blocked($_POST)) {
+        if (RestrictedPlugins::blocked($_GET) || RestrictedPlugins::blocked($_POST) || !empty($_POST['htaccess_accept_changes'])) {
             self::refuse();
         }
         $page = $_REQUEST['page'] ?? '';
@@ -106,7 +135,7 @@ final class Requests {
             }
         }
         if (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true)) {
-            if (!self::ajax($action, $policy)) {
+            if (!self::ajax($action, $policy) || !self::signIn($action, wp_unslash($_POST), get_current_user_id())) {
                 self::refuse();
             }
             RestrictedPlugins::guardHook(($pagenow === 'admin-ajax.php' ? 'wp_ajax_' : 'admin_post_') . $action);
@@ -199,6 +228,9 @@ final class Requests {
             || Forms::blocked($route, $policy) || str_starts_with($route, '/hws-base-tools/v1/ai')
             || (Access::noExport($policy) && preg_match('~(?:^|[/_-])exports?(?:[/_-]|$)~', $route))
             || ($policy['user_data'] && preg_match('~/(?:users?|customers?|patients?|comments?|authors?|members?|orders?)(?:/|$)~', $route))) {
+            return $denied;
+        }
+        if (str_starts_with($route, '/rankmath/v1/') && self::serverSave($request->get_params())) {
             return $denied;
         }
         if (preg_match('~^/wp/v2/users(?:/|$)~', $route)

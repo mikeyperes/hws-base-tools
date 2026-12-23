@@ -143,6 +143,11 @@ final class Content {
     // Solution: Apply permanent write limits to ordinary, raw, REST and network settings independently of reads.
     private const ACCOUNT_OPTIONS = ['users_can_register', 'default_role', 'admin_email', 'new_admin_email', 'adminhash'];
     private const NETWORK_OPTIONS = ['registration', 'registrationnotification', 'site_admins', 'add_new_users'];
+    // Summary: Keep the choice of automatic WordPress updates with administrators.
+    // Issue: Without the update screen, the same choice could still be saved as an ordinary setting.
+    // Solution: Protect the three stored values with the other permanent write limits.
+    // Test: AiPolicyTest, "AI permanent option protection".
+    private const UPDATE_OPTIONS = ['auto_update_core_dev', 'auto_update_core_minor', 'auto_update_core_major'];
 
     /** Network options use per-key hooks instead of WordPress's general pre_update_option filter. */
     public static function protectSettings(): void {
@@ -151,7 +156,7 @@ final class Content {
         if (!is_multisite()) {
             return;
         }
-        foreach (array_merge(self::ACCOUNT_OPTIONS, self::NETWORK_OPTIONS, ['active_sitewide_plugins']) as $key) {
+        foreach (array_merge(self::ACCOUNT_OPTIONS, self::NETWORK_OPTIONS, self::UPDATE_OPTIONS, ['active_sitewide_plugins']) as $key) {
             add_filter('pre_update_site_option_' . $key, [self::class, 'networkUpdate'], PHP_INT_MAX, 3);
             add_filter('pre_add_site_option_' . $key, [self::class, 'networkAdd'], -PHP_INT_MAX, 2);
             add_action('pre_delete_site_option_' . $key, [self::class, 'guardMutation'], -PHP_INT_MAX);
@@ -196,7 +201,7 @@ final class Content {
         $name = strtolower(trim($key));
         return in_array($key, $policy['options'], true) || str_starts_with($name, 'hws_base_tools_ai_')
             || str_ends_with($name, 'user_roles') || in_array($name, self::ACCOUNT_OPTIONS, true)
-            || in_array($name, self::NETWORK_OPTIONS, true);
+            || in_array($name, self::NETWORK_OPTIONS, true) || in_array($name, self::UPDATE_OPTIONS, true);
     }
 
     /** Keep settings and role definitions immutable for AI-originated writes. */

@@ -1,0 +1,77 @@
+/* AI tab only. Hexa WP Core supplies the cards, folds, fields and buttons. These rules add spacing, focus and the role row. */
+#hws-ai{gap:18px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#hws-ai [hidden]{display:none!important}
+#hws-ai .hpc-section{margin:0}
+#hws-ai .hpc-section .hpc-section,#hws-ai .hpc-card .hpc-section{margin-top:12px}
+#hws-ai .hpc-card,#hws-ai .hpc-section-body{padding:20px}
+#hws-ai section{scroll-margin-top:50px}
+#hws-ai .hpc-section>summary{padding:15px 20px}
+#hws-ai .hpc-card>:last-child,#hws-ai .hpc-card>:last-child>:last-child,#hws-ai .hpc-section-body>:last-child{margin-bottom:0}
+#hws-ai .hpc-dynamic-notice{margin:0 0 14px}
+#hws-ai>.hpc-dynamic-notice{margin:0}
+#hws-ai p,#hws-ai li,#hws-ai dd{color:#3f4d63;font-size:13px;line-height:1.6;max-width:72ch}
+#hws-ai p{margin:0 0 12px}
+#hws-ai h4{color:var(--hpc-ink);font-size:14px;margin:22px 0 8px}
+#hws-ai .hpc-section-body>h4:first-child{margin-top:0}
+#hws-ai strong{color:var(--hpc-ink)}
+#hws-ai code{background:#eef0f2;border-radius:4px;color:#2f3a4a;font-size:12px;padding:2px 5px}
+#hws-ai .hpc-code-display code{background:none;color:inherit;padding:0}
+#hws-ai .hpc-code-display-pre{overflow-wrap:anywhere;white-space:pre-wrap}
+
+/* Quiet folds inside a card, so the open role stays the main thing on screen. */
+#hws-ai .hws-ai-fold{background:#fbfcfe}
+#hws-ai .hws-ai-fold>summary{font-size:13px;padding:11px 14px}
+#hws-ai .hws-ai-fold>.hpc-section-body{background:#fff;padding:16px}
+
+/* A role row: the name, then its facts on their own lines. */
+#hws-ai .hws-ai-role>summary{display:block;padding:14px 60px 14px 16px;position:relative}
+#hws-ai .hws-ai-role>summary .hpc-section-title{display:block;font-size:14px}
+#hws-ai .hws-ai-role>summary .hpc-section-summary-side{display:block;margin:4px 0 0}
+#hws-ai .hws-ai-role>summary .hpc-section-toggle{position:absolute;right:16px;top:14px}
+#hws-ai .hws-ai-facts span{color:#526077;display:block;font-size:13px;font-weight:400;line-height:1.55}
+
+/* Lists */
+#hws-ai ul,#hws-ai ol{margin:0 0 14px}
+#hws-ai .hws-ai-list{list-style:disc;padding-left:18px}
+#hws-ai .hws-ai-steps,#hws-ai .hpc-steps{list-style:decimal;margin-left:0;padding-left:20px}
+#hws-ai .hws-ai-steps li{margin:0 0 12px;padding-left:4px}
+#hws-ai .hws-ai-steps a{font-size:14px;font-weight:700}
+#hws-ai .hws-ai-steps .hpc-pill{font-size:12px;margin-left:4px;padding:4px 8px}
+#hws-ai .hws-ai-can,#hws-ai .hws-ai-cannot,#hws-ai .hws-ai-rules,#hws-ai .hws-ai-activity{list-style:none;padding:0}
+#hws-ai .hws-ai-can li,#hws-ai .hws-ai-cannot li{margin:0 0 6px;padding-left:26px;position:relative}
+#hws-ai .hws-ai-can li:before,#hws-ai .hws-ai-cannot li:before{font:18px/1.2 dashicons;left:0;position:absolute;speak:never;top:0}
+#hws-ai .hws-ai-can li:before{color:var(--hpc-green);content:"\f147"/""}
+#hws-ai .hws-ai-cannot li:before{color:var(--hpc-red);content:"\f158"/""}
+#hws-ai .hws-ai-can strong:after,#hws-ai .hws-ai-cannot strong:after,#hws-ai .hws-ai-rules strong:after{content:":"}
+#hws-ai .hws-ai-rules li{border-top:1px solid #edf1f6;margin:0;padding:8px 0}
+#hws-ai .hws-ai-activity li{border-top:1px solid #edf1f6;margin:0;padding:10px 0}
+#hws-ai .hws-ai-activity li:first-child{border-top:0;padding-top:0}
+#hws-ai .hws-ai-activity strong,#hws-ai .hws-ai-activity span{display:block}
+#hws-ai .hws-ai-activity span,#hws-ai .hws-ai-fields span{color:#526077}
+#hws-ai .hws-ai-fields dt{border-top:1px solid #edf1f6;padding-top:10px}
+#hws-ai .hws-ai-fields dd{margin:4px 0 10px}
+
+/* Forms: label, control, help, errors, each on its own line. */
+#hws-ai .hws-ai-field{margin:0 0 18px}
+#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select{border-color:#7b8798;max-width:100%}
+#hws-ai .hws-ai-field select{height:40px;line-height:1.4}
+#hws-ai .hws-ai-field input[type=file]{height:auto;padding:7px 8px}
+#hws-ai .hws-ai-field input::file-selector-button{background:#fff;border:1px solid var(--hpc-blue);border-radius:5px;color:var(--hpc-blue);cursor:pointer;font-weight:700;margin-right:10px;padding:5px 10px}
+#hws-ai .hws-ai-field .hpc-small{color:#526077;margin:6px 0 0}
+#hws-ai .hws-ai-field [aria-invalid=true]{border-color:var(--hpc-red)}
+#hws-ai .hws-ai-errors{list-style:none;margin:6px 0 0;padding:0}
+#hws-ai .hws-ai-errors li{color:var(--hpc-red);font-weight:600;margin:0 0 4px}
+#hws-ai .hws-ai-example{margin:-6px 0 20px}
+#hws-ai .hws-ai-example p{margin:0 0 8px}
+#hws-ai .hws-ai-tools{align-items:flex-start;display:flex;flex-direction:column;gap:10px;margin:-6px 0 20px}
+#hws-ai .hws-ai-send{margin:0 0 18px}
+#hws-ai .hws-ai-secret{background:#fff8e8;border:1px solid #f0d58a;border-left:4px solid var(--hpc-amber);border-radius:8px;padding:18px}
+#hws-ai .hws-ai-secret h4{margin-top:0}
+#hws-ai .hws-ai-secret .hws-ai-tools{margin:0}
+#hws-ai .hws-ai-secret output{background:#fff;border:1px solid #d9c27a;border-radius:6px;color:var(--hpc-ink);display:inline-block;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-top:4px;padding:6px 10px;user-select:all}
+#hws-ai .hpc-button{min-height:38px;align-items:center}
+
+/* Keyboard focus is always visible, on light and on dark parts. */
+#hws-ai a:focus-visible,#hws-ai button:focus-visible,#hws-ai summary:focus-visible,#hws-ai input:focus-visible,#hws-ai select:focus-visible,#hws-ai .hws-ai-secret:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hpc-blue);outline:2px solid transparent}
+#hws-ai .hpc-section>summary:focus-visible{box-shadow:inset 0 0 0 2px var(--hpc-blue)}
+@media(max-width:600px){#hws-ai .hpc-section>summary{padding:14px 16px}#hws-ai .hws-ai-role>summary{padding-right:60px}#hws-ai .hpc-card,#hws-ai .hpc-section-body{padding:16px}#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select{font-size:16px}}

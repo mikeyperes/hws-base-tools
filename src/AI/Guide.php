@@ -1,54 +1,110 @@
 <?php
-/** Show the documented authoring rules next to the controls that use them. */
+/** Explain the permanent limits and how to use the AI tab, next to the controls. */
 declare(strict_types=1);
 
 namespace HWS\BaseTools\AI;
 
+use Hexa\PluginCore\WpAdminComponents\{CodeDisplay, CoreUi};
 use HWS\BaseTools\PluginRuntime\PluginMetadata;
 
-/** Collapsed help keeps the main controls short on small screens. */
+/** Short lines first. Rules for file authors stay folded. */
 final class Guide {
-    public const FLOOR = 'AI accounts cannot open the AI section, change AI roles or policies, create, promote, remove or delete users, edit other users, change their own role, use application passwords, edit plugin or theme files, install, update or delete plugins or themes, or act as multisite super administrators. They cannot change registration, the default role, administrator email addresses, role definitions or network administrators. They cannot open, use, activate or deactivate listed plugins that can run code, edit files or replace the database. These limits apply even with no restriction file. Other settings and plugin controls follow the role and its restrictions.';
-    private const HELP = [
-        'How to create an AI role' => <<<'TEXT'
-Choose a unique name (1–80 bytes), a starting role and an optional JSON file. Save, review the effective abilities and restrictions, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
-Review the installed tools listed under Permanent limits before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
-General Settings can save ordinary changes. WordPress ignores protected fields in that form and rejects direct requests to change them. The permanent write limits protect users_can_register, default_role, admin_email, new_admin_email, role definitions ending in user_roles and multisite registration and site administrators. The file still controls which settings an account can read.
-The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
-TEXT,
-        'How to write the restriction file' => <<<'TEXT'
-Save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
-version is the integer 1. grant and deny are arrays of capability names. Use the current grant list on the AI tab. Capability names come from roles registered on this site. A removed capability stops granting access. Unknown grants and mandatory prohibitions are refused. deny, options and ajax use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks the exact action.
-screens and menus accept admin PHP basenames or page slugs (the same characters with an optional .php ending). Both hide links and refuse direct requests. post_types uses lowercase letters, digits, underscores or hyphens, at most 20 characters. post_ids contains positive integer IDs. Children such as revisions inherit protection. rest uses slash-prefixed paths without a trailing slash, query or /wp-json prefix. Each segment uses letters, digits, underscores or hyphens. A path covers its descendants.
-forms uses provider:key. Choose gravity, cf7, elementor, wpforms or core. Use an internal form or widget ID (letters, digits, underscores or hyphens) or * for every form. A protected form closes that provider’s shared entry managers, add-ons and exports when they cannot isolate it safely. user_data accepts list, emails and personal. Any one closes shared directories, profiles, author details and comments together. exports is a boolean, default false. Any hidden records also close bulk export. file_editing is always true and cannot be disabled.
-Start the example from Administrator. General Settings, Menus and unrelated plugin settings stay available. The example blocks sensitive forms and entries, personal data, exports and the named resources. It also blocks the all-options listing while allowing authorized settings saves. Replace sample patient types and add actual post IDs, private options and site-specific paths. Review every custom data source and public page with your privacy officer before use. This HIPAA example is a starting point, not a compliance guarantee. Public content, direct file URLs, database access and third-party code that bypasses WordPress permission checks need independent controls.
-TEXT,
-        'How to create an AI user' => <<<'TEXT'
-Select a saved AI role, enter a unique username and account email, then generate a password or supply 16–256 bytes without control characters or surrounding spaces. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Copy the password after success before dismissing it or leaving. If delivery fails the account still exists. Use WordPress password reset if needed.
-TEXT,
+    /** Area => what no AI account can do there, whatever its role or file says. */
+    private const LIMITS = [
+        'AI roles' => 'open this section or change an AI role or its file',
+        'Users' => 'create, edit, promote or delete anyone, or change its own role',
+        'Sign-in' => 'create application passwords, or change another person’s two-factor sign-in or passkeys',
+        'Plugins and themes' => 'install, update, delete or edit the files of one',
+        'Server files' => 'edit files such as .htaccess, or upload file types WordPress blocks',
+        'WordPress' => 'update it or change its automatic updates',
+        'Protected settings' => 'change registration, the default role, administrator email addresses or what each role may do',
+        'Networks' => 'act as a network administrator',
+    ];
+    /** File field => [what it does, what it accepts, a short example]. */
+    private const FIELDS = [
+        'version' => ['The file format. The only required field.', 'The number 1.', '1'],
+        'grant' => ['Adds abilities the starting role lacks.', 'Ability names from the list below.', '["manage_options"]'],
+        'deny' => ['Removes abilities. This always wins over grant.', 'Ability names: letters, digits, _ and -.', '["activate_plugins"]'],
+        'screens' => ['Closes admin screens, in the menu and by address.', 'A file name or page name from the screen’s address.', '["users.php"]'],
+        'menus' => ['Same as screens, for menu pages.', 'The same names as screens.', '["gf_entries"]'],
+        'post_types' => ['Hides whole content types.', 'Type names in lowercase, up to 20 characters.', '["patient"]'],
+        'post_ids' => ['Hides single items and everything under them.', 'Numbers above zero.', '[12, 40]'],
+        'forms' => ['Hides forms and their entries.', 'gravity, cf7, elementor, wpforms or core, then a colon and the form number, or * for all.', '["gravity:*"]'],
+        'user_data' => ['Hides details about people. Any one value also closes profiles, authors and comments.', 'list, emails or personal.', '["emails"]'],
+        'options' => ['Blocks reading and changing named settings.', 'Setting names: letters, digits, _ and -.', '["blogdescription"]'],
+        'rest' => ['Closes data addresses and everything below them.', 'A path starting with /, without /wp-json.', '["/wp/v2/comments"]'],
+        'ajax' => ['Blocks background actions.', 'Exact action names.', '["get-comments"]'],
+        'exports' => ['Blocks bulk exports. Hiding any content, form, person or setting blocks them too.', 'true or false.', 'true'],
+        'file_editing' => ['States that file editing is blocked. It always is.', 'Only true.', 'true'],
     ];
 
-    /** Use the shipped example as the source of the displayed and downloaded document. */
-    public static function html(): string {
-        $html = '<p>' . esc_html(self::FLOOR) . '</p><p><strong>HIPAA example only. This is a starting point, not a compliance guarantee.</strong></p>';
-        $installed = RestrictedPlugins::installed();
-        $html .= '<p><strong>Permanent limits · Restricted plugins installed here</strong></p>';
-        $html .= $installed ? '<ul><li>' . implode('</li><li>', array_map('esc_html', $installed)) . '</li></ul>'
-            : '<p>No listed plugins are installed.</p>';
-        foreach (self::HELP as $title => $help) {
-            $html .= '<details class="hpc-inline-details"><summary>' . esc_html($title) . '</summary>';
-            foreach (explode("\n", $help) as $paragraph) {
-                $html .= '<p>' . esc_html($paragraph) . '</p>';
-            }
-            if ($title === 'How to write the restriction file') {
-                $json = file_get_contents(PluginMetadata::root_path() . '/docs/ai-hipaa.json');
-                $html .= '<p>Permitted grants</p><p>' . esc_html(implode(', ', Access::grants())) . '</p>';
-                $html .= '<p><a download="ai-hipaa.json" href="data:application/json;charset=utf-8,' . esc_attr(rawurlencode($json)) . '">Download HIPAA example</a></p>';
-                $html .= '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">' . esc_html($json) . '</pre>';
-                $html .= '<p>Developers can add denials with hws_base_tools_ai_deny_capability, hws_base_tools_ai_hide_post and hws_base_tools_ai_deny_request. See the README for arguments and examples.</p>';
-            }
-            $html .= '</details>';
+    /** List the limits and the matching plugins on this site. */
+    public static function limits(): string {
+        $html = '<p>These apply to every AI user, with or without a restriction file. A file cannot lift them.</p><ul class="hws-ai-cannot">';
+        foreach (self::LIMITS as $area => $words) {
+            $html .= '<li><strong>' . esc_html($area) . '</strong> ' . esc_html($words) . '</li>';
         }
-        return $html;
+        $html .= '</ul><p>An AI user can still set up two-factor sign-in for itself.</p><h4>Restricted plugins on this site</h4>';
+        $installed = RestrictedPlugins::installed();
+        return $html . ($installed ? '<p>These can run code, change files or replace the database. AI users cannot open them or switch them on or off.</p><ul class="hws-ai-list"><li>'
+            . implode('</li><li>', array_map('esc_html', $installed)) . '</li></ul>' : '<p>None of the restricted plugins is installed here.</p>');
+    }
+
+    /** Fold the three guides separately, so only the wanted one takes space. */
+    public static function instructions(): string {
+        return self::fold('How to create an AI role', self::steps([
+            'Open “Create an AI role” and enter a name.',
+            'Choose the starting role. The AI begins with everything that role can do on this site, including abilities added by plugins.',
+            'Add a restriction file if the AI must not see or change something. Start from the example.',
+            'Select “Create role”, then open the role and read what it can and cannot do.',
+            'Look through the restricted plugins above. A tool that is not on that list follows the role and its file.',
+        ]) . '<h4>Later changes</h4><ul class="hws-ai-list"><li>To change the rules, upload a complete new file. It replaces the old one.</li><li>To go back, open “Earlier versions” and restore one.</li>'
+            . '<li>To delete a role, first give its users another role or delete them.</li><li>If HWS Base Tools is switched off, AI users keep their accounts but have no abilities until it is on again.</li></ul>')
+            . self::fold('How to write the restriction file', self::file())
+            . self::fold('How to create an AI user', self::steps([
+                'Create an AI role first.',
+                'Open “Create an AI user”, choose the role, and enter a username and an email address no other account uses.',
+                'Select “Generate password”, or type your own with 16 to 256 characters.',
+                'Switch on “Email the sign-in details” only if that address and your mail system may hold a password in plain text.',
+                'Select “Create AI user” and copy the password. It is shown once.',
+            ]) . '<p>If the email fails, the account still exists. Copy the password from the screen, or reset it later under Users.</p><p>Use a separate account for each AI, with no other role.</p>');
+    }
+
+    /** Number the steps in the order they are done. */
+    private static function steps(array $steps): string {
+        return '<ol class="hpc-steps"><li>' . implode('</li><li>', array_map('esc_html', $steps)) . '</li></ol>';
+    }
+
+    /** Describe the file field by field, then give the complete example and the names it may use. */
+    private static function file(): string {
+        $html = '<p>The file is plain text in JSON form, saved with a simple name such as my-rules.json. Only version is required. A field you leave out changes nothing.</p><h4>Fields</h4><dl class="hws-ai-fields">';
+        foreach (self::FIELDS as $name => [$does, $accepts, $example]) {
+            $html .= '<dt><code>' . esc_html($name) . '</code></dt><dd>' . esc_html($does) . '<br><span>Accepts: ' . esc_html($accepts) . '</span><br><span>Example: <code>' . esc_html($example) . '</code></span></dd>';
+        }
+        $html .= '</dl><h4>File rules</h4><ul class="hws-ai-list"><li>Up to 64 KB, with letters, digits, _ and - in the file name.</li><li>Up to 256 values in a list, with no value repeated.</li>'
+            . '<li>No comments, backslashes, angle brackets or extra fields.</li><li>If anything is wrong, nothing is saved and each problem is listed.</li></ul>'
+            . '<h4>Complete example</h4><p>This example hides patient records, forms and personal details. Choose Administrator as the starting role. Replace the sample content types with your own, and review it with your privacy officer. It is a starting point, not a compliance guarantee.</p>'
+            . '<p>Public pages, direct file addresses and plugins that skip WordPress permission checks need their own protection.</p>'
+            . self::download(self::example(), 'ai-hipaa.json', 'Download the example file')
+            . self::fold('Show the example to copy', CodeDisplay::render(self::example(), ['language' => 'json', 'title' => 'ai-hipaa.json', 'max_height' => 0]));
+        $names = Access::grants();
+        return $html . self::fold('Abilities a file can add on this site (' . count($names) . ')', '<p>' . implode(' ', array_map(static fn($name) => '<code>' . esc_html($name) . '</code>', $names)) . '</p>')
+            . self::fold('For developers', '<p>These filters can only add restrictions. The README has their arguments and examples.</p><ul class="hws-ai-list"><li><code>hws_base_tools_ai_deny_capability</code></li>'
+                . '<li><code>hws_base_tools_ai_hide_post</code></li><li><code>hws_base_tools_ai_deny_request</code></li><li><code>hws_base_tools_ai_restricted_plugins</code></li></ul>');
+    }
+
+    /** Read the shipped example, so the page and the download never differ. */
+    public static function example(): string {
+        return (string) file_get_contents(PluginMetadata::root_path() . '/docs/ai-hipaa.json');
+    }
+
+    /** Offer a document as a download without storing it anywhere. */
+    public static function download(string $json, string $file, string $label): string {
+        return '<p><a class="hpc-button secondary" download="' . esc_attr($file) . '" href="data:application/json;charset=utf-8,' . esc_attr(rawurlencode($json)) . '">' . esc_html($label) . '</a></p>';
+    }
+
+    /** Reuse Core's fold. The page address does not need to remember these. */
+    private static function fold(string $title, string $body): string {
+        return CoreUi::collapsible(['title' => $title, 'body_html' => $body, 'query_state' => false, 'class' => 'hws-ai-fold']);
     }
 }
