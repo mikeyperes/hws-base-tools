@@ -8,6 +8,28 @@ defined( 'ABSPATH' ) || exit;
 
 /** Canonical catalog. Stable keys preserve existing assignments. */
 final class PageTypes {
+    /** Keep the original posts-page adapter until a site opts into the article type. */
+    private static function knowledge_base(): array {
+        // Summary: Preserve the existing page key, its assignments and both lookup aliases.
+        // Issue: An unconditional archive layout removed posts pages from the page manager on upgrade.
+        // Solution: Read the saved switch without booting or migrating the registry during catalog reads.
+        // A saved page keeps precedence so even enabling the editor cannot orphan an assignment.
+        // Test: tests/knowledge-page-catalog.php
+        $settings = function_exists( 'get_option' ) ? get_option( 'hws_content_type_settings', [] ) : [];
+        $base = [ 'title' => 'Knowledge Base', 'slug' => 'knowledge-base', 'optional' => true ];
+        if ( empty( $settings['knowledge-base']['enabled'] ) || (int) get_option( 'hws_site_page_assignment_knowledge_base', 0 ) > 0 ) {
+            return $base + [
+                'slugs' => [ 'blog', 'resources' ], 'description' => 'The site\'s articles.',
+                'content_source' => 'WordPress posts',
+            ];
+        }
+        return $base + [
+            'kind' => 'layout', 'description' => 'Knowledge Base articles grouped by category.',
+            'content_source' => 'HWS Base Tools knowledge-base archive',
+        ];
+    }
+
+    /** Supply page assignments and query layouts from the same site-specific catalog. */
     public static function definitions(): array {
         $about = [ 'parent' => 'about', 'template' => true ];
         // Pages about an organization: not for a website that represents a person.
@@ -33,7 +55,7 @@ final class PageTypes {
             'sitemap'             => [ 'title' => 'Sitemap', 'slug' => 'sitemap', 'slugs' => [ 'site-map' ], 'description' => 'Every page of the site, from Rank Math\'s HTML sitemap.', 'template' => true, 'content_source' => 'Rank Math HTML sitemap' ],
             // Company pages: off by default, switched on per site.
             'services'            => [ 'title' => 'Services', 'slug' => 'services', 'description' => 'Every service, from Base Tools\' Services.', 'optional' => true, 'content_source' => 'HWS Base Tools Services records' ] + $custom + $org,
-            'knowledge_base'      => [ 'title' => 'Knowledge Base', 'slug' => 'knowledge-base', 'slugs' => [], 'kind' => 'layout', 'enabled_by_default' => false, 'description' => 'Knowledge Base articles grouped by category.', 'optional' => true, 'content_source' => 'HWS Base Tools knowledge-base archive' ] + $custom + $org,
+            'knowledge_base'      => self::knowledge_base() + $custom + $org,
             'client_portal'       => [ 'title' => 'Client Portal', 'slug' => 'client-portal', 'slugs' => [ 'document-portal' ], 'description' => 'Where clients sign in or send documents.', 'optional' => true, 'content_source' => 'Site client portal link or form' ] + $custom + $org,
             'pay_invoice'         => [ 'title' => 'Pay Invoice', 'slug' => 'pay-invoice', 'description' => 'Where clients pay an invoice.', 'optional' => true, 'content_source' => 'Site payment link or form' ] + $custom + $org,
             'service_forms'       => [ 'title' => 'Service Forms', 'slug' => 'service-forms', 'description' => 'The forms clients fill in to start a service.', 'optional' => true, 'content_source' => 'Site forms' ] + $custom + $org,

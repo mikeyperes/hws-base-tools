@@ -16,6 +16,7 @@ Shared WordPress site configuration, administration, and operational tooling for
 ### Knowledge Base
 - **Does:** Edits reference articles, preserves existing article URLs and publication fields, and optionally groups articles by knowledge category with breadcrumbs and Article structured data.
 - **Switch:** Settings → Website Base Tool → Custom Post Types. Independent editor, public archive, category URL, index, breadcrumb and schema controls. Previous public Knowledge Base settings carry forward.
+- **Page assignments:** With the article type off, the existing `knowledge_base` page still lists WordPress posts and recognizes `knowledge-base`, `blog` and `resources`. An existing assignment stays available to the page manager even when the editor is enabled. An enabled type without an assignment uses the archive layout.
 - **Use:** Automatic archive or `[hws_knowledge_index]`. Select page and post IDs on the same tab for local Core consumers.
 - **Style:** Theme-only HTML. See [examples and selectors](docs/knowledge.md).
 - **Extend:** Core KnowledgeSources, ContentTypeRegistry and SitemapProviders.
