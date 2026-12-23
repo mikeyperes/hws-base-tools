@@ -10,11 +10,13 @@ final class FrontPageRefresh {
     public const EVENT = 'hws_litespeed_front_page_refresh';
     public const RESULT_OPTION = 'hws_litespeed_front_page_refresh_result';
 
+    /** Registers save and refresh hooks for opted-in front pages. */
     public static function register(): void {
         add_action( 'wp_after_insert_post', [ self::class, 'post_saved' ], 20, 4 );
         add_action( self::EVENT, [ self::class, 'refresh' ], 10, 2 );
     }
 
+    /** Queues a refresh when a saved post can change the front page. */
     public static function post_saved( int $post_id, WP_Post $post, bool $update, ?WP_Post $before ): void {
         $types = get_option( self::POST_TYPES_OPTION, [] );
         $front = (int) get_option( 'page_on_front' );
@@ -65,6 +67,7 @@ final class FrontPageRefresh {
         add_action( 'shutdown', [ self::class, 'start_background_job' ], PHP_INT_MAX );
     }
 
+    /** Runs the queued refresh before the scheduled publication request ends. */
     public static function run_after_scheduled_publish(): void {
         $args = [ 1, true ];
         $scheduled = wp_get_scheduled_event( self::EVENT, $args );
@@ -73,10 +76,12 @@ final class FrontPageRefresh {
         }
     }
 
+    /** Starts WordPress cron so the queued refresh can run in the background. */
     public static function start_background_job(): void {
         spawn_cron();
     }
 
+    /** Queues the purge and defers warming until LiteSpeed processes it. */
     public static function refresh( int $attempt, bool $purge ): void {
         if ( ! get_option( self::POST_TYPES_OPTION ) || ! class_exists( '\\LiteSpeed\\Core' ) ) {
             return;
@@ -94,6 +99,7 @@ final class FrontPageRefresh {
         }, PHP_INT_MAX );
     }
 
+    /** Warms and verifies the public cache variants after the purge. */
     private static function warm( int $attempt, bool $purge, string $url ): void {
         $result = [
             'started_at' => gmdate( DATE_ATOM ),

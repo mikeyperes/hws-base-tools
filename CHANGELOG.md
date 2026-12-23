@@ -1,3 +1,7 @@
+# 13.75.9 - 2026-12-23
+
+- Document the front-page refresh methods.
+
 # 13.75.7 - 2026-12-17
 
 - Suppress the listing search form on empty author, category and tag archives until a search or filter is active.
