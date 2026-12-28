@@ -995,6 +995,11 @@ expect_true(
     'dashboard bridge uses the canonical AdminDashboard namespace'
 );
 
+/** The synthetic site of the AI checks has one plugin. */
+function get_plugins(): array {
+    return [ 'gravityforms/gravityforms.php' => [ 'Name' => 'Gravity Forms' ] ];
+}
+
 require_once $root . '/tests/AiPolicyTest.php';
 \HWS\BaseTools\Tests\AiPolicyTest::run( $root );
 

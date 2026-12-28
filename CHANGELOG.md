@@ -1,3 +1,12 @@
+# 13.83.0 - 2026-12-28
+
+- Add a “Block rules” box to every AI role. It shows the rules in force as lines, such as `plugin: gravityforms`, and takes typed or pasted lines, notes starting with `#`, or a JSON rules file, which it turns into lines.
+- Check the rules without saving. The answer lists what will be blocked in plain words, names each wrong line by its number, and warns about a plugin, table, content type or item this site does not have, with the nearest name.
+- List the plugins, admin screens, content types, forms and tables of the site under the box. Selecting a name adds its line.
+- Accept lines in uploaded files and in `wp hws ai apply` (`.txt`), next to JSON. Lines, pasted JSON, files and the server command share one check, version history and activity record. The server command prints the same warnings.
+- Refuse an empty uploaded file, which would have removed every rule.
+- Add the example as lines, `docs/ai-hipaa.txt`.
+
 # 13.82.3 - 2026-12-28
 
 - Scroll to the top of the green result box, so “✓ AI user created” is on screen. The page used to stop below that line.

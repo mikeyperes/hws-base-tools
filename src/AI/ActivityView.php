@@ -50,6 +50,7 @@ final class ActivityView {
             'AI role created' => "$who created the role $role",
             'AI role changed' => "$who changed the role $role",
             'AI role deleted' => "$who deleted the role $role",
+            'AI block rules saved' => "$who saved the block rules of the role $role",
             'AI restriction file uploaded' => "$who uploaded " . ($data['file'] ?? 'a file') . " to the role $role",
             'AI restriction file restored' => "$who restored version " . (int) ($data['restored_from'] ?? 0) . " of the role $role",
             'AI user created' => "$who created the AI user " . self::account((int) ($data['id'] ?? 0)),

@@ -8,7 +8,7 @@
     const working = window.HexaWpCoreDynamicButton;
     const carried = 'hws-ai-result';
     /** The success line each change leaves on the reloaded page. The site's own message is used when it says more. */
-    const done = {create: 'Role created. You can now choose it for a user.', edit: 'Role saved.', restore: 'Earlier version restored.', delete: 'Role deleted.'};
+    const done = {create: 'Role created. You can now choose it for a user.', edit: 'Role saved.', restore: 'Earlier version restored.', delete: 'Role deleted.', rules: 'Block rules saved. They apply now to every AI user with this role.'};
     let busy = false;
     let opened = 'none';
 
@@ -32,7 +32,7 @@
         const field = form.querySelector(`[data-field="${name}"]`);
         if (!field) return null;
         const list = field.querySelector('.hws-ai-errors');
-        const control = field.querySelector('input, select');
+        const control = field.querySelector('input, select, textarea');
         list.replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), {textContent: line})));
         list.hidden = !lines.length;
         if (lines.length) control.setAttribute('aria-invalid', 'true');
@@ -42,6 +42,7 @@
 
     /** Remove earlier results before a new attempt. */
     function clean(form) {
+        conceal(form);
         form.querySelectorAll('[data-field]').forEach((field) => mark(form, field.dataset.field, []));
         notice.hide(form.querySelector('[data-hpc-dynamic-notice]'));
     }
@@ -134,10 +135,114 @@
         secret.scrollIntoView({block: 'start'});
     }
 
+    /** Tell whether a text holds at least one rule. Empty lines and notes are none. */
+    function ruled(text) {
+        return text.split('\n').some((line) => line.trim() && !line.trim().startsWith('#'));
+    }
+
+    // Summary: Send the typed rules as a small text file.
+    // Issue: Server firewalls read form fields and refuse table names, addresses and words such as "administrator" in them.
+    // Solution: A file part is not a form field, and the site already takes rules as an uploaded file, so nothing needs decoding.
+    // Test: signed-in browser outside the server, rules naming wp_users, export.php and /wp/v2/users.
+    /** Collect a form for sending. */
+    function pack(form) {
+        const values = new FormData(form);
+        const box = form.elements.policy;
+        if (box?.tagName === 'TEXTAREA') values.set('policy', new Blob([box.value], {type: 'text/plain'}), 'rules.txt');
+        return values;
+    }
+
+    /** Make the random number that lets the site say later what became of this request. */
+    function ticket() {
+        return [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    /** Hide the result of a check, because it described earlier text. */
+    function conceal(form) {
+        const place = form.querySelector('[data-check-result]');
+        if (place) place.hidden = true;
+    }
+
+    /** Show what checked rules would block, then the names this site does not have. */
+    function report(form, data) {
+        const place = form.querySelector('[data-check-result]');
+        const line = (text) => Object.assign(document.createElement('p'), {textContent: text});
+        const title = document.createElement('p');
+        title.append(Object.assign(document.createElement('strong'), {textContent: 'These rules can be saved. Nothing is saved yet.'}));
+        place.replaceChildren(title);
+        if (data.converted) {
+            form.elements.policy.value = data.text;
+            place.append(line('The JSON file was turned into lines.'));
+        }
+        // The site escapes this list. It is the same one the role shows after saving.
+        if (data.html) place.insertAdjacentHTML('beforeend', data.html);
+        else place.append(line('There is no rule in the box. The role can do what its starting role can do, except the permanent limits.'));
+        if (data.warnings.length) {
+            const list = Object.assign(document.createElement('ul'), {className: 'hws-ai-warnings'});
+            list.append(...data.warnings.map((text) => Object.assign(document.createElement('li'), {textContent: text})));
+            place.append(line(data.warnings.length === 1 ? 'Look at this line first:' : 'Look at these lines first:'), list);
+        }
+        place.classList.toggle('is-warning', data.warnings.length > 0);
+        place.classList.toggle('is-success', !data.warnings.length);
+        place.hidden = false;
+        place.focus({preventScroll: true});
+        place.scrollIntoView({block: 'nearest'});
+        press(form);
+    }
+
+    /** Check the rules in the box without saving them. */
+    async function check(button) {
+        const form = button.form;
+        if (busy) return;
+        clean(form);
+        const values = pack(form);
+        const attempt = ticket();
+        values.set('operation', 'check');
+        values.set('attempt', attempt);
+        busy = true;
+        working.start(button);
+        try {
+            const {status, own} = await post('ai_save', values);
+            if (!own) await explain(form, status, attempt);
+            else if (!own.success) refuse(form, own.data);
+            else report(form, own.data);
+        } finally {
+            working.reset(button);
+            busy = false;
+        }
+    }
+
+    /** Fill the opened list with the names on this site. They are in the page once and shared by every role. */
+    function list(fold) {
+        const place = fold.querySelector('[data-names]');
+        if (!place || place.childElementCount) return;
+        place.append(document.getElementById('hws-ai-names').content.cloneNode(true));
+        press(fold.closest('form'));
+    }
+
+    /** Mark every listed name that is a line in the box. */
+    function press(form) {
+        const lines = new Set(form.elements.policy.value.split('\n').map((line) => line.trim()));
+        form.querySelectorAll('[data-rule]').forEach((name) => name.setAttribute('aria-pressed', String(lines.has(name.dataset.rule))));
+    }
+
+    /** Add the selected name to the box as a rule, or take it out again. */
+    function choose(name) {
+        const box = name.form.elements.policy;
+        const {rule} = name.dataset;
+        const lines = box.value.trimEnd().split('\n').filter((line, index, all) => all.length > 1 || line);
+        box.value = [...(name.getAttribute('aria-pressed') === 'true' ? lines.filter((line) => line.trim() !== rule) : [...lines, rule]), ''].join('\n');
+        box.scrollTop = box.scrollHeight;
+        box.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+
     /** Ask before a change that takes access away or gives more power. */
     function agreed(form, operation) {
         const users = Number(form.elements.enabled?.dataset.users || 0);
+        const box = form.elements.policy;
         const question = {
+            rules: operation === 'rules' && ruled(box.defaultValue) && !ruled(box.value)
+                ? 'Remove every block rule from this role? Its AI users can then do what the starting role can do, except the permanent limits.' : '',
             delete: 'Delete this AI role and all its versions? This cannot be undone.',
             release: 'Remove the restriction? This user gets its full WordPress role back, and none of the AI limits apply to it any more.',
             revoke: 'Delete this app key? An assistant that uses it stops working at once.',
@@ -148,9 +253,9 @@
     }
 
     /** Reload with the result carried over and the saved part open. */
-    function reload(title, open) {
+    function reload(title, open, detail = '') {
         try {
-            sessionStorage.setItem(carried, title);
+            sessionStorage.setItem(carried, JSON.stringify([title, detail]));
         } catch { /* The page still shows the saved state without the message. */ }
         const url = new URL(root.dataset.url);
         url.searchParams.set('hpc_open', open);
@@ -229,14 +334,14 @@
         if (busy) return;
         clean(form);
         if (!valid(form)) return;
-        const values = new FormData(form);
+        const values = pack(form);
         const operation = values.get('operation');
         if (!agreed(form, operation)) {
             if (operation === 'switch') form.reset();
             return;
         }
         if (form.elements.role?.selectedOptions) values.set('revision', form.elements.role.selectedOptions[0].dataset.revision || '');
-        const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+        const attempt = ticket();
         values.set('attempt', attempt);
         const button = form.querySelector('[data-save-ai]');
         const toggle = form.elements.enabled;
@@ -252,7 +357,7 @@
                 if (toggle) form.reset();
             } else if (own.data.handover) present(form, values, own.data);
             else reload(done[operation] || own.data.message, own.data.user ? row(own.data)
-                : own.data.role && operation !== 'delete' ? `ai-role-${own.data.role.replaceAll('_', '-')}` : 'none');
+                : own.data.role && operation !== 'delete' ? `ai-role-${own.data.role.replaceAll('_', '-')}` : 'none', (own.data.warnings || []).join(' '));
         } finally {
             values.delete('password');
             if (button) working.reset(button);
@@ -279,6 +384,8 @@
         const button = event.target.closest('button');
         if (!button) return;
         if (button.hasAttribute('data-save-ai')) button.form.requestSubmit();
+        if (button.hasAttribute('data-check-ai')) check(button);
+        if (button.hasAttribute('data-rule')) choose(button);
         if (button.hasAttribute('data-generate-ai')) generate(button);
         if (button.hasAttribute('data-show-ai')) reveal(button.form, button.form.elements.password.type === 'password');
         if (button.hasAttribute('data-dismiss')) {
@@ -290,11 +397,12 @@
     /** Show the result of the change that caused this page load. */
     function arrive() {
         let title = '';
+        let detail = '';
         try {
-            title = sessionStorage.getItem(carried) || '';
+            [title, detail] = JSON.parse(sessionStorage.getItem(carried) || '["", ""]');
             sessionStorage.removeItem(carried);
         } catch { /* Storage is optional. */ }
-        if (title) notice.success('#hws-ai-result', title, '');
+        if (title) notice.success('#hws-ai-result', title, detail);
     }
 
     root.addEventListener('submit', save);
@@ -303,7 +411,14 @@
         if (event.target.name === 'send') recipient();
         if (event.target.name === 'enabled') event.target.form.requestSubmit();
     });
-    root.addEventListener('input', (event) => recheck(event.target));
+    root.addEventListener('input', (event) => {
+        recheck(event.target);
+        if (event.target.tagName !== 'TEXTAREA' || !event.target.form) return;
+        conceal(event.target.form);
+        press(event.target.form);
+    });
+    // Opening a fold is announced on the fold alone, so it is caught on its way down.
+    root.addEventListener('toggle', (event) => { if (event.target.matches('.hws-ai-names') && event.target.open) list(event.target); }, true);
     window.addEventListener('pagehide', forget);
     recipient();
     arrive();

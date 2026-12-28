@@ -66,6 +66,11 @@ function wp_json_encode(mixed $data, int $flags = 0): string {
     return json_encode($data, $flags | JSON_THROW_ON_ERROR);
 }
 
+/** The synthetic site knows two content types. */
+function get_post_types(): array {
+    return ['post' => 'post', 'page' => 'page'];
+}
+
 /** Distinguish command failures from saved changes. */
 function is_wp_error(mixed $result): bool {
     return $result instanceof \WP_Error;

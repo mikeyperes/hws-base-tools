@@ -1,0 +1,82 @@
+# Example: an AI role that must not see patient data.
+# Starting point only, not a compliance guarantee. Review it with your privacy officer.
+# Start the role from Administrator. Replace the sample names with the names on your site.
+
+# Form plugins, their entries and their screens
+plugin: gravityforms
+plugin: wpforms
+form: gravity:*
+form: cf7:*
+form: elementor:*
+form: wpforms:*
+form: core:*
+table: wp_gf_entry
+table: wp_gf_entry_meta
+menu: gf_edit_forms
+menu: wpcf7
+menu: wpforms-overview
+menu: e-form-submissions
+menu: flamingo_inbound
+menu: wpforms-entries
+menu: gf_entries
+menu: gf_export
+menu: gf_*
+
+# Patient records and files
+content type: patient
+content type: patient_record
+content type: medical_record
+content type: flamingo_inbound
+content type: flamingo_contact
+content type: wpforms
+content type: wpcf7_contact_form
+content type: attachment
+
+# People and exports
+people: list
+people: emails
+people: personal
+exports: blocked
+file editing: blocked
+screen: users.php
+screen: tools.php
+screen: export.php
+screen: edit-comments.php
+screen: profile.php
+screen: user-edit.php
+screen: export-personal-data.php
+screen: erase-personal-data.php
+screen: patient-*
+
+# Settings
+setting: admin_email
+setting: new_admin_email
+setting: users_can_register
+setting: default_role
+
+# Data behind the screens
+data address: /wp/v2/users
+data address: /wp/v2/settings
+data address: /wp/v2/comments
+data address: /wp/v2/media
+data address: /wp/v2/search
+background action: export-personal-data
+background action: wp-privacy-export-personal-data
+background action: get-comments
+background action: query-attachments
+background action: autocomplete-user
+background action: get-users
+background action: wp-privacy-erase-personal-data
+background action: gform_*
+
+# Abilities the role loses
+remove ability: export
+remove ability: import
+remove ability: list_users
+remove ability: moderate_comments
+remove ability: read_private_posts
+remove ability: read_private_pages
+remove ability: edit_private_posts
+remove ability: edit_private_pages
+remove ability: delete_private_posts
+remove ability: delete_private_pages

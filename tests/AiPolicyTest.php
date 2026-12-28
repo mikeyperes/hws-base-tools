@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, RoleChoice, Roles, SiteReport, SiteSwitch, TableGuard, Commands};
+use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, RoleChoice, Roles, RuleText, SiteReport, SiteSwitch, TableGuard, Commands};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'RoleChoice', 'Outcome', 'SiteSwitch', 'RestrictedUsers', 'AppKeys', 'UserActions', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
+        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Guide', 'Policy', 'RuleText', 'Requests', 'RestrictedPlugins', 'Roles', 'RoleChoice', 'Outcome', 'SiteSwitch', 'RestrictedUsers', 'AppKeys', 'UserActions', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -150,6 +150,37 @@ final class AiPolicyTest {
         self::extensions($root, $defaults);
     }
 
+    /** Verify that lines and JSON are two forms of the same rules, and that every wrong line is named by its number. */
+    private static function lines(string $root, array $sample, array $defaults): void {
+        $read = RuleText::read(file_get_contents($root . '/docs/ai-hipaa.txt'));
+        expect_true($read['policy'] == $sample && str_starts_with($read['typed'], '# Example'), 'AI example as lines equals the JSON example and keeps its notes');
+        $pasted = RuleText::read(file_get_contents($root . '/docs/ai-hipaa.json'));
+        expect_true($pasted['typed'] === null && $pasted['policy'] === $sample && RuleText::read($pasted['text'])['policy'] == $sample, 'AI pasted JSON turns into lines that read back the same');
+        expect_true(!array_diff_key(RuleText::KINDS, Policy::LABELS) && count(RuleText::KINDS) === count(Policy::LABELS), 'AI every rule of the JSON file has a line');
+        $all = RuleText::read("Plugins : my-store\r\n\n  # Note: kept\nITEM: 12\ncontent_type: patient\nexports: Allowed\nremove ability: import\n");
+        expect_true($all['policy']['plugins'] === ['my-store'] && $all['policy']['post_ids'] === [12] && $all['policy']['post_types'] === ['patient'] && !$all['policy']['exports'] && $all['policy']['deny'] === ['import'], 'AI lines accept any case, spaces, JSON names and Windows line ends');
+        expect_true($all['lines']['post_ids'] === [4] && str_contains($all['typed'], "\n\n  # Note: kept\n"), 'AI lines keep notes, empty lines and their numbers');
+        expect_true(RuleText::read("\xEF\xBB\xBFplugin: a")['policy']['plugins'] === ['a'] && RuleText::read('')['policy'] === $defaults && RuleText::read('# only a note')['typed'] === '# only a note', 'AI lines may be marked by Windows, empty or notes alone');
+        $refusal = static function (string $text): array {
+            try {
+                RuleText::read($text);
+            } catch (\InvalidArgumentException $error) {
+                return explode("\n", $error->getMessage());
+            }
+            return [];
+        };
+        $wrong = $refusal("# note\nplugn: x\nplugin: a, b\nplugin: ok\nplugin: ok\njust words\nitem: 0\nexports: no\ntable:\nrest: wp/v2\nsetting: <b>\nplugin: ../x\nexports: blocked\nexports: blocked");
+        $starts = ['Line 2: “plugn” is not a kind of rule. Did you mean “plugin”?', 'Line 3: “a, b” cannot be used here. Write one name on each line', 'Line 5: this repeats line 4.', 'Line 6: start with the kind of rule', 'Line 7: “0” cannot',
+            'Line 8: write “exports: blocked” or “exports: allowed”.', 'Line 9: write what to block after “table:”.', 'Line 10: “wp/v2” cannot', 'Line 11: “<b>” cannot', 'Line 12: “../x” cannot', 'Line 14: this was already set in line 13.'];
+        expect_true(count($wrong) === count($starts), 'AI lines report each wrong line once');
+        foreach ($starts as $index => $start) {
+            expect_true(str_starts_with($wrong[$index] ?? '', $start), 'AI wrong line reads: ' . $start);
+        }
+        expect_true($refusal(implode("\n", array_map(static fn($n) => "table: t$n", range(1, 257))))[0] === 'Line 257: there are more than 256 “table” lines. Use fewer, or a name ending in * where that is allowed.', 'AI lines report the first line past the limit');
+        expect_true(str_contains($refusal("plugin: a\x00b")[0], 'cannot be read') && str_contains($refusal("plugin: \xff")[0], 'cannot be read') && str_contains($refusal(str_repeat("#\n", 32769))[0], 'maximum size') && str_contains($refusal('[1]')[0], 'JSON object'), 'AI lines refuse control characters, broken text, too much text and other JSON');
+        expect_true(RuleText::nearest('gravityfroms', ['akismet', 'gravityforms']) === 'gravityforms' && RuleText::nearest('zzz', ['akismet']) === '', 'AI typo finds the near name only');
+    }
+
     /** Verify role-scoped selectors, inventory paging and version-one compatibility. */
     private static function extensions(string $root, array $defaults): void {
         $rules = Policy::parse('{"version":1,"plugins":["my-store"],"tables":["wp_private"],"screens":["pay*"],"menus":["orders*"],"ajax":["save_*","only"]}');
@@ -172,6 +203,7 @@ final class AiPolicyTest {
                 self::reject(json_encode(['version' => 1, $key => [$name]], JSON_UNESCAPED_SLASHES), $key . '[0]');
             }
         }
+        self::lines($root, Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json')), $defaults);
         $pages = SiteReport::pages(['plugins' => ['one','one'], 'tables' => array_map(static fn($n) => 'wp_table_' . $n, range(1, 257))]);
         expect_true(count($pages) === 2 && count(Policy::parse($pages[0])['tables']) === 256 && count(Policy::parse($pages[1])['tables']) === 1, 'AI report emits valid complete inventory pages');
         require_once $root . '/tests/ai-wordpress.php';
@@ -200,12 +232,17 @@ final class AiPolicyTest {
             public static function runcommand(string $command): void { self::$line = $command; }
             /** Capture command output without printing JSON into the test runner. */
             public static function line(string $line): void { self::$line = $line; }
+            /** Keep every warning for the test. */
+            public static function warning(string $text): void { $GLOBALS['ai_warnings'][] = $text; }
             /** Fail the test on unexpected command errors. */
             public static function error(string $message): void { throw new \RuntimeException($message); }
         };
         class_alias(get_class($console), 'WP_CLI');
         $wpdb = new class {
             public string $prefix = 'test_';
+            public string $last_error = '';
+            /** The synthetic site has one table that a rule may name. */
+            public function get_col(string $query): array { return ['wp_gf_entry']; }
             /** Only the role writer's advisory lock calls reach this fixture. */
             public function prepare(string $query, string $lock): string { return $query; }
             /** Simulate successful acquisition and release. */
@@ -233,6 +270,7 @@ final class AiPolicyTest {
         $args = [Roles::ADMIN, $root . '/docs/ai-hipaa.json'];
         $command->apply($args, ['dry-run' => true, 'revision' => 1]);
         expect_true(json_decode(\WP_CLI::$line, true)['dry_run'] && count(Roles::logger()->all()) === 2 && Roles::definition(Roles::ADMIN) === $role, 'AI server dry run writes no policy, history or events');
+        expect_true(str_starts_with($GLOBALS['ai_warnings'][0], 'No plugin folder is named “wpforms”') && !preg_grep('/“gravityforms”|“wp_gf_entry”/', $GLOBALS['ai_warnings']), 'AI server command warns about names this site does not have');
         $command->apply($args, ['revision' => 1]);
         $command->read([Roles::ADMIN], []);
         $saved = Roles::definition(Roles::ADMIN);
@@ -260,6 +298,13 @@ final class AiPolicyTest {
         }
         $_POST = ['operation' => 'restore', 'role' => RoleChoice::code(Roles::ADMIN), 'revision' => 2, 'source' => 1];
         expect_true(Roles::handle()['revision'] === 3 && Roles::definition(Roles::ADMIN)['policy'] === $role['policy'], 'AI restore appends after command upload');
+        $GLOBALS['ai_warnings'] = [];
+        $command->apply([Roles::ADMIN, $root . '/docs/ai-hipaa.txt'], ['revision' => 3]);
+        $typed = Roles::definition(Roles::ADMIN);
+        expect_true($typed['policy'] == $saved['policy'] && $typed['history'][3]['file'] === 'ai-hipaa.txt' && str_starts_with(RuleText::saved($typed['history'][3]), '# Example') && str_starts_with($GLOBALS['ai_warnings'][0], 'Line 7: no plugin folder is named “wpforms”'), 'AI server command takes lines, keeps their notes and warns by line');
+        foreach (['plugin: a b', ' ', 'add ability: manage_options'] as $text) {
+            expect_true(Roles::apply(Roles::ADMIN, 'rules.txt', $text, false, null) instanceof \WP_Error && Roles::definition(Roles::ADMIN) === $typed, 'AI wrong, empty or adding lines from the server change nothing');
+        }
         TableGuard::load([Roles::ADMIN => ['policy' => $rules]]);
         $sql = 'DELETE FROM wp_private';
         expect_true(TableGuard::filter($sql) === $sql, 'AI table guard leaves human administrators untouched');

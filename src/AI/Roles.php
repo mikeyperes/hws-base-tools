@@ -99,7 +99,7 @@ final class Roles {
         return self::save(RoleChoice::read($input), $_FILES['policy'] ?? []);
     }
 
-    /** Server delivery is restricted to existing roles and the same administrator as the screen. */
+    /** Server delivery is restricted to existing roles and the same administrator as the screen. The document is JSON or lines. */
     public static function apply(string $slug, string $name, string $json, bool $dryRun, ?int $revision): array|\WP_Error {
         if (!defined('WP_CLI') || !WP_CLI || !self::admin()) {
             return new \WP_Error('forbidden', 'Use --user with a site administrator.');
@@ -192,6 +192,54 @@ final class Roles {
         return $slug;
     }
 
+    /** Check the name and starting role of a new or edited role. */
+    private static function identity(string $action, string $slug, array $input): array {
+        $name = trim(sanitize_text_field($input['name'] ?? ''));
+        $base = (string) ($input['base'] ?? '');
+        if ($name === '' || strlen($name) > 80) {
+            throw new FieldError('name', 'Enter a name of up to 80 characters.');
+        }
+        if (($action === 'edit' && $slug === self::ADMIN && $base !== 'administrator') || !isset(self::bases()[$base])) {
+            throw new FieldError('base', 'Choose a starting role that exists on this site.');
+        }
+        foreach (wp_roles()->get_names() as $id => $label) {
+            if (($action === 'create' || $id !== $slug) && strcasecmp($name, $label) === 0) {
+                throw new FieldError('name', 'Another role already has this name. Choose a different one.');
+            }
+        }
+        return ['name' => $name, 'base' => $base];
+    }
+
+    /** Read the rules this change brings, from the text box, an uploaded file or the server, and add what the site does not have. */
+    private static function rules(string $slug, array $file, ?string $document, bool $box): array {
+        try {
+            if ($document === null) {
+                $document = Policy::upload($file);
+            } else {
+                Policy::filename($file['name']);
+            }
+            // Clearing the box is a choice. An empty file is more likely a failed copy, and would remove every rule.
+            if (!$box && trim($document) === '') {
+                throw new \InvalidArgumentException('file: this file is empty. To remove every rule, clear the block rules on the AI tab.');
+            }
+            $read = RuleText::read($document);
+        } catch (\InvalidArgumentException $e) {
+            throw new FieldError('policy', Policy::lines($e->getMessage()));
+        }
+        // A ready-made role can only subtract. Legacy roles retain version one's grant semantics.
+        if ($slug === self::ADMIN && $read['policy']['grant']) {
+            throw new FieldError('policy', $read['typed'] === null ? 'AI Administrator only accepts restrictions. Leave grant empty.'
+                : array_map(static fn($line) => "Line $line: AI Administrator only accepts restrictions. Remove this line.", $read['lines']['grant']));
+        }
+        // Line numbers help where the person sees lines: in the box, or in a file they wrote as lines.
+        $numbered = $box || $read['typed'] !== null;
+        $read['warnings'] = [];
+        foreach (SiteReport::warnings($read['policy'], $read['lines']) as $line => $words) {
+            $read['warnings'][] = $numbered ? "Line $line: $words" : ucfirst($words);
+        }
+        return $read;
+    }
+
     /** Validate the whole operation and commit the resulting role and history in one option write. */
     private static function change(array $input, array $file, ?string $json, bool $dryRun, string $ready = ''): array {
         $roles = self::all();
@@ -207,6 +255,10 @@ final class Roles {
             throw new \InvalidArgumentException(self::STALE);
         }
         $event = 'AI role changed';
+        // The text box sends its rules like an uploaded file. Only the box asks for a check, which saves nothing.
+        $box = in_array($action, ['rules', 'check'], true);
+        $dryRun = $dryRun || $action === 'check';
+        $read = [];
         $uploaded = ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
         $source = 0;
         if ($action === 'delete') {
@@ -227,57 +279,39 @@ final class Roles {
                 // Issue: JSON's escaped REST slashes were refused by the strict file grammar on restore.
                 // Solution: Serialize the stored data with the same options as the downloadable document.
                 $policy = Policy::parse(wp_json_encode($revision['policy'], JSON_UNESCAPED_SLASHES));
+                $text = $revision['text'] ?? null;
                 $event = 'AI restriction file restored';
-            } elseif (in_array($action, ['create', 'edit'], true)) {
-                $name = trim(sanitize_text_field($input['name'] ?? ''));
-                $base = (string) ($input['base'] ?? '');
-                if ($name === '' || strlen($name) > 80) {
-                    throw new FieldError('name', 'Enter a name of up to 80 characters.');
-                }
-                if (($action === 'edit' && $slug === self::ADMIN && $base !== 'administrator') || !isset(self::bases()[$base])) {
-                    throw new FieldError('base', 'Choose a starting role that exists on this site.');
-                }
-                foreach (wp_roles()->get_names() as $id => $label) {
-                    if (($action === 'create' || $id !== $slug) && strcasecmp($name, $label) === 0) {
-                        throw new FieldError('name', 'Another role already has this name. Choose a different one.');
-                    }
-                }
+            } elseif ($box || in_array($action, ['create', 'edit'], true)) {
+                $identity = $box ? [] : self::identity($action, $slug, $input);
                 if ($action === 'create') {
                     $slug = $ready !== '' ? $ready : self::PREFIX . str_replace('-', '', wp_generate_uuid4());
                     $event = 'AI role created';
                     $role = ['history' => [], 'policy' => Policy::parse('{"version":1}')];
                 }
-                try {
-                    if ($json !== null) {
-                        Policy::filename($file['name']);
-                        $policy = Policy::parse($json);
-                    } else {
-                        $policy = $uploaded ? Policy::upload($file) : $role['policy'];
-                    }
-                } catch (\InvalidArgumentException $e) {
-                    throw new FieldError('policy', Policy::lines($e->getMessage()));
+                if ($box || $uploaded) {
+                    $read = self::rules($slug, $file, $json, $box);
                 }
-                $role['name'] = $name;
-                $role['base'] = $base;
+                $policy = $read['policy'] ?? $role['policy'];
+                $text = $read ? $read['typed'] : (end($role['history'])['text'] ?? null);
+                $event = $box ? 'AI block rules saved' : $event;
+                $role = $identity + $role;
             } else {
                 throw new \InvalidArgumentException('Unknown operation.');
             }
-            // A ready-made role can only subtract. Legacy roles retain version one's grant semantics.
-            if ($slug === self::ADMIN && !empty($policy['grant'])) {
-                throw new FieldError('policy', 'AI Administrator only accepts restrictions. Leave grant empty.');
-            }
             if ($dryRun) {
-                return ['role' => $slug, 'revision' => count($role['history']), 'dry_run' => true];
+                $result = ['role' => $slug, 'revision' => count($role['history']), 'dry_run' => true, 'warnings' => $read['warnings']];
+                return $box ? $result + ['text' => $read['text'], 'converted' => $read['typed'] === null, 'html' => RoleView::rules($policy)] : $result;
             }
             $previous = $role['history'] ? end($role['history']) : [];
             $role['policy'] = $policy;
             $role['history'][] = [
                 'policy' => $policy, 'actor' => wp_get_current_user()->user_login,
                 'time' => time(), 'source' => $source, 'event' => $event,
-                'file' => $uploaded ? $file['name'] : ($revision['file'] ?? $previous['file'] ?? 'Built-in defaults'),
+                // Rules from the box have no file. Their text keeps the notes and the order they were typed in.
+                'file' => $uploaded ? ($box ? '' : $file['name']) : ($revision['file'] ?? $previous['file'] ?? 'Built-in defaults'),
                 'uploader' => $uploaded ? wp_get_current_user()->user_login : ($revision['uploader'] ?? $previous['uploader'] ?? ''),
                 'uploaded' => $uploaded ? time() : ($revision['uploaded'] ?? $previous['uploaded'] ?? 0),
-            ];
+            ] + ($text === null ? [] : ['text' => $text]);
             $roles[$slug] = $role;
         }
         if (!update_option(self::OPTION, $roles, false)) {
@@ -288,6 +322,6 @@ final class Roles {
         if ($uploaded && in_array($action, ['create', 'edit'], true)) {
             self::log('AI restriction file uploaded', $context + ['file' => $file['name']]);
         }
-        return ['message' => $event . '.', 'role' => $slug, 'revision' => count($role['history'])];
+        return ['message' => $event . '.', 'role' => $slug, 'revision' => count($role['history']), 'warnings' => $read['warnings'] ?? []];
     }
 }

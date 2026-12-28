@@ -53,7 +53,7 @@
 
 /* Forms: label, control, help, errors, each on its own line. */
 #hws-ai .hws-ai-field{margin:0 0 18px}
-#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select{border-color:#7b8798;max-width:100%}
+#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select,#hws-ai .hws-ai-field textarea{border-color:#7b8798;max-width:100%}
 #hws-ai .hws-ai-field select{height:40px;line-height:1.4}
 #hws-ai .hws-ai-field input[type=file]{height:auto;padding:7px 8px}
 #hws-ai .hws-ai-field input::file-selector-button{background:#fff;border:1px solid var(--hpc-blue);border-radius:5px;color:var(--hpc-blue);cursor:pointer;font-weight:700;margin-right:10px;padding:5px 10px}
@@ -61,6 +61,19 @@
 #hws-ai .hws-ai-field [aria-invalid=true]{border-color:var(--hpc-red)}
 #hws-ai .hws-ai-errors{list-style:none;margin:6px 0 0;padding:0}
 #hws-ai .hws-ai-errors li{color:var(--hpc-red);font-weight:600;margin:0 0 4px}
+/* The block rules: the box, the result of a check in the colours of Core's notice, and the names that add a line. */
+#hws-ai .hws-ai-field textarea{font:13px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;resize:vertical;white-space:pre}
+#hws-ai .hws-ai-check{display:block;margin:0 0 18px;padding:16px;scroll-margin-top:50px}
+#hws-ai .hws-ai-check ul{margin:0 0 12px}
+#hws-ai .hws-ai-check>:last-child{margin-bottom:0}
+#hws-ai .hws-ai-warnings{list-style:disc;padding-left:18px}
+#hws-ai .hws-ai-names ul{list-style:none;margin:0;padding:0}
+#hws-ai .hws-ai-names li{border-top:1px solid #edf1f6;margin:0;max-width:none}
+#hws-ai .hws-ai-names li:first-child{border-top:0}
+#hws-ai [data-rule]{background:none;border:0;border-radius:4px;color:#3f4d63;cursor:pointer;font:inherit;padding:9px 30px 9px 4px;position:relative;text-align:left;width:100%}
+#hws-ai [data-rule]:hover{background:#f3f6fb}
+#hws-ai [data-rule] span{margin-left:6px}
+#hws-ai [data-rule][aria-pressed=true]::after{color:var(--hpc-green);content:"\2713";font-weight:700;position:absolute;right:8px}
 /* The password checklist: a circle while a rule is open, a green tick once it holds, red for something that must go. */
 #hws-ai .hws-ai-password{list-style:none;margin:-8px 0 20px;padding:0}
 #hws-ai .hws-ai-password li{color:#526077;line-height:1.5;margin:0 0 4px;padding-left:24px;position:relative}
@@ -103,4 +116,4 @@
 /* Keyboard focus is always visible, on light and on dark parts. */
 #hws-ai a:focus-visible,#hws-ai button:focus-visible,#hws-ai summary:focus-visible,#hws-ai input:focus-visible,#hws-ai select:focus-visible,#hws-ai .hws-ai-secret:focus-visible,#hws-ai textarea:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hpc-blue);outline:2px solid transparent}
 #hws-ai .hpc-section>summary:focus-visible{box-shadow:inset 0 0 0 2px var(--hpc-blue)}
-@media(max-width:600px){#hws-ai .hpc-section>summary{padding:14px 16px}#hws-ai .hws-ai-role>summary{padding-right:60px}#hws-ai .hpc-card,#hws-ai .hpc-section-body{padding:16px}#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select{font-size:16px}}
+@media(max-width:600px){#hws-ai .hpc-section>summary{padding:14px 16px}#hws-ai .hws-ai-role>summary{padding-right:60px}#hws-ai .hpc-card,#hws-ai .hpc-section-body{padding:16px}#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select,#hws-ai .hws-ai-field textarea{font-size:16px}}

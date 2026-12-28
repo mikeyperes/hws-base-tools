@@ -41,7 +41,7 @@ final class AiTab {
         self::section('hws-ai-limits', 'What no AI role can ever do', Guide::limits());
         self::section('hws-ai-guides', 'Instructions', Guide::instructions());
         self::section('hws-ai-activity', 'Activity', ActivityView::html());
-        echo UserView::handover();
+        echo UserView::handover() . RuleBox::names();
     }
 
     /** Show Core's toggle with one line of help. The script saves it at once and first asks when users would lose access. */
@@ -63,7 +63,7 @@ final class AiTab {
             ['hws-ai-user', 'Create an AI user', 'Give the AI its own account. Choose a typical role such as Editor, or an AI role with your own limits.', $users ? sprintf(_n('%d user', '%d users', $users, 'hws-base-tools'), $users) : ''],
             ['hws-ai-restrict', 'Or restrict an existing user', 'Put the limits on an account that is already on this site.', ''],
             ['hws-ai-users', 'Connect your AI assistant', AppKeys::blocked() === '' ? 'Open the user, create an app key and paste the ready message to your assistant.' : 'App keys are blocked on this site. Open a user to read why. An assistant that works in your web browser can still use the site after you sign in for it.', $keys ? sprintf(_n('%d key', '%d keys', $keys, 'hws-base-tools'), $keys) : ''],
-            ['hws-ai-create', 'Add your own limits (optional)', 'Create an AI role with a restriction file when a typical role allows too much.', $roles ? sprintf(_n('%d role', '%d roles', $roles, 'hws-base-tools'), $roles) : ''],
+            ['hws-ai-create', 'Add your own limits (optional)', 'Type block rules in an AI role when a typical role allows too much. Open the role under “AI roles”, or create a new one.', $roles ? sprintf(_n('%d role', '%d roles', $roles, 'hws-base-tools'), $roles) : ''],
         ];
         $html = '<p>Switching it off stops every restricted user at once and deletes nothing. Your other users are not affected.</p><ol class="hws-ai-steps">';
         foreach ($steps as [$target, $title, $text, $done]) {

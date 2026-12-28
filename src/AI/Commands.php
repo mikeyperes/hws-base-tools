@@ -14,7 +14,7 @@ final class Commands {
     }
 
     /**
-     * Validate or replace the restriction file on an existing AI role.
+     * Validate or replace the block rules of an existing AI role.
      *
      * ## OPTIONS
      *
@@ -22,7 +22,7 @@ final class Commands {
      * : AI role slug.
      *
      * <file>
-     * : Local JSON file.
+     * : Local .json file, or .txt file with one rule per line such as "plugin: gravityforms".
      *
      * [--dry-run]
      * : Check the complete change without saving or recording activity.
@@ -34,11 +34,11 @@ final class Commands {
         self::authorize();
         [$slug, $path] = $args;
         if (!stream_is_local($path) || str_contains($path, '://') || !is_file($path) || !is_readable($path)) {
-            \WP_CLI::error('Choose a readable local JSON file.');
+            \WP_CLI::error('Choose a readable local .json or .txt file.');
         }
         $json = file_get_contents($path, false, null, 0, Policy::LIMIT + 1);
         if ($json === false) {
-            \WP_CLI::error('Could not read the restriction file.');
+            \WP_CLI::error('Could not read the rules file.');
         }
         $revision = $options['revision'] ?? null;
         if ($revision !== null && !preg_match('/^[1-9][0-9]*$/D', (string) $revision)) {
@@ -48,6 +48,10 @@ final class Commands {
         if (is_wp_error($result)) {
             \WP_CLI::error($result->get_error_message());
         }
+        foreach ($result['warnings'] as $warning) {
+            \WP_CLI::warning($warning);
+        }
+        unset($result['warnings']);
         \WP_CLI::line(wp_json_encode($result, JSON_UNESCAPED_SLASHES));
     }
 

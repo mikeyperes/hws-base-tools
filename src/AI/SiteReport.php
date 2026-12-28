@@ -1,5 +1,5 @@
 <?php
-/** Build an editable policy from the selected site's registered identifiers only. */
+/** List the names a rule can use on this site, and find rules that name something the site does not have. */
 declare(strict_types=1);
 
 namespace HWS\BaseTools\AI;
@@ -8,29 +8,82 @@ use HWS\BaseTools\Newsletter\NewsletterModule;
 
 /** Inventory names without exporting entries, settings, account details or table contents. */
 final class SiteReport {
-    /** Use WordPress registries and scope table discovery to the current installation. */
+    /** Kinds of rules whose names can be compared with this site => how a missing one is described. */
+    private const MISSING = ['plugins' => 'no plugin folder is named', 'tables' => 'no database table is named',
+        'post_types' => 'no content type is named', 'post_ids' => 'no item has the number'];
+
+    /** Return every name the server report offers, by rule field. */
     public static function inventory(): array {
-        global $wpdb;
-        require_once ABSPATH . 'wp-admin/includes/plugin.php';
-        $plugins = [];
-        foreach (array_keys(get_plugins()) as $file) {
-            $plugins[] = str_contains($file, '/') ? explode('/', $file)[0] : basename($file, '.php');
-        }
-        $tables = $wpdb->get_col($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix) . '%'));
-        if ($wpdb->last_error) {
-            throw new \InvalidArgumentException('Cannot list the site tables.');
-        }
-        if (is_multisite() && $wpdb->prefix === $wpdb->base_prefix) {
-            $tables = array_filter($tables, static fn($name) => !preg_match('/^[0-9]+_/', substr($name, strlen($wpdb->prefix))));
-        }
         $caps = [];
         foreach (wp_roles()->roles as $name => $role) {
             if (!str_starts_with($name, Roles::PREFIX)) {
                 $caps += array_filter($role['capabilities']);
             }
         }
-        return ['plugins' => $plugins, 'menus' => self::menus(), 'post_types' => array_keys(get_post_types()),
-            'forms' => self::forms(), 'tables' => $tables, 'deny' => array_keys($caps)];
+        return array_map('array_keys', self::names()) + ['deny' => array_keys($caps)];
+    }
+
+    /** Return the names by rule field, each with what the site itself calls it. */
+    public static function names(): array {
+        return ['plugins' => self::plugins(), 'menus' => self::menus(),
+            'post_types' => array_map(static fn($type) => (string) $type->labels->name, get_post_types([], 'objects')),
+            'forms' => self::forms(), 'tables' => array_fill_keys(self::tables(), '')];
+    }
+
+    /** Return every installed plugin as folder => name. A plugin without a folder goes by its file name. */
+    public static function plugins(): array {
+        if (!function_exists('get_plugins')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+        $plugins = [];
+        foreach (get_plugins() as $file => $data) {
+            $plugins += [str_contains($file, '/') ? explode('/', $file)[0] : basename($file, '.php') => (string) $data['Name']];
+        }
+        return $plugins;
+    }
+
+    /** List this installation's tables, leaving out those of other sites on the same network. */
+    private static function tables(): array {
+        global $wpdb;
+        $tables = self::query($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($wpdb->prefix) . '%'));
+        return is_multisite() && $wpdb->prefix === $wpdb->base_prefix
+            ? array_filter($tables, static fn($name) => !preg_match('/^[0-9]+_/', substr($name, strlen($wpdb->prefix)))) : $tables;
+    }
+
+    /** Read one list of table names, and stop when the database refuses. */
+    private static function query(string $sql): array {
+        global $wpdb;
+        $tables = $wpdb->get_col($sql);
+        if ($wpdb->last_error) {
+            throw new \InvalidArgumentException('Cannot list the site tables.');
+        }
+        return $tables;
+    }
+
+    /** Describe every rule that names something this site does not have, by line number. Such a rule is kept but blocks nothing. */
+    public static function warnings(array $policy, array $lines): array {
+        $warnings = [];
+        foreach (self::MISSING as $field => $words) {
+            if (!$policy[$field]) {
+                continue;
+            }
+            // The guards compare plugin and table names without regard to case. A table may belong to another prefix.
+            $known = match ($field) {
+                'plugins' => array_map('strval', array_keys(self::plugins())),
+                'tables' => self::query('SHOW TABLES'),
+                'post_types' => array_values(get_post_types()),
+                'post_ids' => array_filter($policy[$field], static fn($id) => get_post($id) !== null),
+            };
+            $found = array_flip(array_map(static fn($name) => strtolower((string) $name), $known));
+            foreach ($policy[$field] as $index => $name) {
+                if (!isset($found[strtolower((string) $name)])) {
+                    $close = $field === 'post_ids' ? '' : RuleText::nearest($name, $known);
+                    $warnings[$lines[$field][$index]] = "$words “{$name}” on this site, so this rule blocks nothing now." . ($close !== '' ? " Did you mean “{$close}”?" : '');
+                }
+            }
+        }
+        ksort($warnings);
+        return $warnings;
     }
 
     /** Build the same menu WordPress shows the selected administrator, including plugin submenus. */
@@ -59,31 +112,32 @@ final class SiteReport {
                     continue;
                 }
                 parse_str((string) wp_parse_url(html_entity_decode($link, ENT_QUOTES, 'UTF-8'), PHP_URL_QUERY), $args);
-                $names[] = (string) ($args['page'] ?? $args['post_type'] ?? wp_parse_url($link, PHP_URL_PATH));
+                // WordPress puts counters behind the label in their own tags.
+                $names += [(string) ($args['page'] ?? $args['post_type'] ?? wp_parse_url($link, PHP_URL_PATH)) => trim(html_entity_decode(strstr($row[0] . '<', '<', true), ENT_QUOTES, 'UTF-8'))];
             }
         }
         return $names;
     }
 
-    /** Read form identifiers from the provider's registry or saved form definitions. */
+    /** Read form identifiers and titles from the provider's registry or saved form definitions. */
     private static function forms(): array {
         global $wpdb;
         $forms = [];
         foreach (['wpforms' => 'wpforms', 'wpcf7_contact_form' => 'cf7'] as $type => $provider) {
             if (post_type_exists($type)) {
-                foreach (get_posts(['post_type' => $type, 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) {
-                    $forms[] = $provider . ':' . $id;
+                foreach (get_posts(['post_type' => $type, 'post_status' => 'any', 'numberposts' => -1]) as $form) {
+                    $forms[$provider . ':' . $form->ID] = $form->post_title;
                 }
             }
         }
         if (class_exists('GFAPI')) {
             foreach (\GFAPI::get_forms(null) as $form) {
-                $forms[] = 'gravity:' . $form['id'];
+                $forms['gravity:' . $form['id']] = (string) $form['title'];
             }
         }
         if (shortcode_exists('hws_newsletter')) {
             foreach (array_merge(['default'], array_keys(NewsletterModule::newsletters())) as $id) {
-                $forms[] = 'core:' . $id;
+                $forms['core:' . $id] = 'Newsletter sign-up';
             }
         }
         if (defined('ELEMENTOR_VERSION')) {
@@ -110,7 +164,7 @@ final class SiteReport {
     private static function widgets(array $nodes, array &$forms): void {
         foreach ($nodes as $node) {
             if (($node['widgetType'] ?? '') === 'form' && isset($node['id'])) {
-                $forms[] = 'elementor:' . $node['id'];
+                $forms['elementor:' . $node['id']] = (string) ($node['settings']['form_name'] ?? '');
             }
             if (!empty($node['elements']) && is_array($node['elements'])) {
                 self::widgets($node['elements'], $forms);

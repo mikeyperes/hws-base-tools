@@ -36,7 +36,7 @@ final class UserView {
         $keys = AppKeys::all($user->ID);
         $current = $role ? end($role['history']) : null;
         $facts = [$role ? 'Role: ' . $role['name'] : 'Its AI role is missing',
-            $current && $current['uploaded'] ? 'File: ' . $current['file'] : 'No restriction file',
+            $current ? RoleView::source($current) : 'No block rules',
             sprintf(_n('%d app key', '%d app keys', count($keys), 'hws-base-tools'), count($keys))];
         if ($locked) {
             array_unshift($facts, 'Locked');
@@ -133,7 +133,7 @@ final class UserView {
     /** Ask for the role in the same words everywhere. */
     private static function choice(string $prefix, array $roles): string {
         return FormView::field($prefix, 'role', 'What this user may do', FormView::roles($roles),
-            'A typical role such as Editor needs no restriction file. Every choice also follows the permanent limits.');
+            'A typical role such as Editor needs no block rules. Every choice also follows the permanent limits.');
     }
 
     /**

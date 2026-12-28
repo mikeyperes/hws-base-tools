@@ -28,6 +28,11 @@ final class FormView {
         return '<input type="' . esc_attr($type) . '" value="' . esc_attr($value) . '" {attrs} ' . $extra . '>';
     }
 
+    /** Render a box for text of several lines. Braces are encoded, so typed text never looks like the {attrs} mark. */
+    public static function area(string $value, int $rows): string {
+        return '<textarea rows="' . $rows . '" spellcheck="false" autocapitalize="off" {attrs}>' . str_replace('{', '&#123;', esc_textarea($value)) . '</textarea>';
+    }
+
     /** Render one list of roles. Each option is role => [label, optional data-revision]. */
     public static function select(array $options, string $chosen = ''): string {
         return '<select {attrs} required>' . self::options($options, $chosen) . '</select>';
@@ -43,15 +48,15 @@ final class FormView {
             }
         }
         foreach ($roles as $slug => $role) {
-            $file = end($role['history'])['uploaded'] ? 'with a restriction file' : 'no restriction file';
-            $own[$slug] = [$role['name'] . ' (starts from ' . ($bases[$role['base']] ?? 'a missing role') . ', ' . $file . ')', count($role['history'])];
+            $rules = RuleText::write($role['policy']) === '' ? 'no block rules' : 'with block rules';
+            $own[$slug] = [$role['name'] . ' (starts from ' . ($bases[$role['base']] ?? 'a missing role') . ', ' . $rules . ')', count($role['history'])];
         }
         if ($chosen === '') {
             // Start on a modest role, so nobody hands out administrator powers by not choosing.
             $chosen = isset($roles[Roles::PREFIX . 'editor']) ? Roles::PREFIX . 'editor' : Roles::TYPICAL . 'editor';
         }
         return '<select {attrs} required>'
-            . ($typical ? '<optgroup label="Typical WordPress roles, no file needed">' . self::options($typical, $chosen) . '</optgroup>' : '')
+            . ($typical ? '<optgroup label="Typical WordPress roles, no rules needed">' . self::options($typical, $chosen) . '</optgroup>' : '')
             . ($own ? '<optgroup label="AI roles on this site">' . self::options($own, $chosen) . '</optgroup>' : '') . '</select>';
     }
 

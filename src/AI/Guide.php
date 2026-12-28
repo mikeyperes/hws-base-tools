@@ -7,11 +7,11 @@ namespace HWS\BaseTools\AI;
 use Hexa\PluginCore\WpAdminComponents\{CodeDisplay, CoreUi};
 use HWS\BaseTools\PluginRuntime\PluginMetadata;
 
-/** Short lines first. Rules for file authors stay folded. */
+/** Short lines first. Details for people who write rules stay folded. */
 final class Guide {
-    /** Area => what no AI account can do there, whatever its role or file says. */
+    /** Area => what no AI account can do there, whatever its role or block rules say. */
     public const LIMITS = [
-        'AI roles' => 'open the AI section, or change an AI role or its file',
+        'AI roles' => 'open the AI section, or change an AI role or its block rules',
         'Users' => 'create, edit, promote or delete anyone, or change its own role',
         'Sign-in' => 'create application passwords, or change another person’s two-factor sign-in or passkeys',
         'Plugins and themes' => 'install, update, delete or edit the files of one',
@@ -20,29 +20,28 @@ final class Guide {
         'Protected settings' => 'change registration, the default role, administrator email addresses or what each role may do',
         'Networks' => 'act as a network administrator',
     ];
-    /** File field => [what it does, what it accepts, a short example]. */
+    /** Rule field => [what it does, what it accepts, a short example in a JSON file]. The line form of the example follows from it. */
     private const FIELDS = [
-        'version' => ['The file format. The only required field.', 'The number 1.', '1'],
-        'grant' => ['Adds abilities to custom roles. Leave empty for AI Administrator.', 'Ability names from the list below.', '["manage_options"]'],
-        'deny' => ['Removes abilities. This always wins over grant.', 'Ability names: letters, digits, _ and -.', '["activate_plugins"]'],
-        'plugins' => ['Closes a plugin and prevents switching it on or off.', 'Folder names from the site report.', '["gravityforms"]'],
-        'tables' => ['Refuses database queries naming these tables.', 'Full table names with this site’s prefix.', '["wp_gf_entry"]'],
-        'screens' => ['Closes admin screens, in the menu and by address.', 'Use an exact file or page name, or end a name start with *.', '["users.php", "gf_*"]'],
-        'menus' => ['Same as screens, for menu pages.', 'The same names as screens.', '["gf_entries"]'],
-        'post_types' => ['Hides whole content types.', 'Type names in lowercase, up to 20 characters.', '["patient"]'],
-        'post_ids' => ['Hides single items and everything under them.', 'Numbers above zero.', '[12, 40]'],
+        'plugins' => ['Closes a plugin and prevents switching it on or off.', 'A plugin folder name.', '["gravityforms"]'],
+        'tables' => ['Refuses database queries naming this table.', 'A full table name with this site’s prefix.', '["wp_gf_entry"]'],
+        'screens' => ['Closes an admin screen, in the menu and by address.', 'An exact file or page name, or the start of a name followed by *.', '["users.php", "gf_*"]'],
+        'menus' => ['Same as screen, for menu pages.', 'The same names as screen.', '["gf_entries"]'],
+        'post_types' => ['Hides a whole content type.', 'A type name in lowercase, up to 20 characters.', '["patient"]'],
+        'post_ids' => ['Hides a single item and everything under it.', 'The number of the item, above zero.', '[12, 40]'],
         'forms' => ['Hides forms and their entries.', 'gravity, cf7, elementor, wpforms or core, then a colon and the form number, or * for all.', '["gravity:*"]'],
         'user_data' => ['Hides details about people. Any one value also closes profiles, authors and comments.', 'list, emails or personal.', '["emails"]'],
-        'options' => ['Blocks reading and changing named settings.', 'Setting names: letters, digits, _ and -.', '["blogdescription"]'],
-        'rest' => ['Closes data addresses and everything below them.', 'A path starting with /, without /wp-json.', '["/wp/v2/comments"]'],
-        'ajax' => ['Blocks background actions.', 'An exact name or a name start ending in *.', '["get-comments", "gf_*"]'],
-        'exports' => ['Blocks bulk exports. Hiding any content, form, person or setting blocks them too.', 'true or false.', 'true'],
-        'file_editing' => ['States that file editing is blocked. It always is.', 'Only true.', 'true'],
+        'options' => ['Blocks reading and changing a setting.', 'A setting name with letters, digits, _ and -.', '["blogdescription"]'],
+        'rest' => ['Closes a data address and everything below it.', 'A path starting with /, without /wp-json.', '["/wp/v2/comments"]'],
+        'ajax' => ['Blocks a background action.', 'An exact name or a name start ending in *.', '["get-comments", "gf_*"]'],
+        'exports' => ['Blocks bulk exports. Hiding any content, form, person or setting blocks them too.', 'blocked or allowed. In a file, true or false.', 'true'],
+        'file_editing' => ['States that file editing is blocked. It always is.', 'Only blocked. In a file, only true.', 'true'],
+        'deny' => ['Removes an ability. This always wins over an added one.', 'An ability name with letters, digits, _ and -.', '["activate_plugins"]'],
+        'grant' => ['Adds an ability to a custom role. Not for AI Administrator.', 'An ability name from the list under “How to write block rules”.', '["manage_options"]'],
     ];
 
     /** List the limits and the matching plugins on this site. */
     public static function limits(): string {
-        $html = '<p>These apply to every AI user, with or without a restriction file. A file cannot lift them.</p><ul class="hws-ai-cannot">';
+        $html = '<p>These apply to every AI user, with or without block rules. A rule cannot lift them.</p><ul class="hws-ai-cannot">';
         foreach (self::LIMITS as $area => $words) {
             $html .= '<li><strong>' . esc_html($area) . '</strong> ' . esc_html($words) . '</li>';
         }
@@ -55,7 +54,7 @@ final class Guide {
     /** Fold the three guides separately, so only the wanted one takes space. */
     public static function instructions(): string {
         return self::fold('How to switch AI access on and off', '<p>The toggle at the top saves as soon as you use it. The first time you switch it on, it makes a ready AI Administrator role. It creates no user and no app key.</p>'
-            . '<p>While it is off, restricted users cannot sign in, their app keys do not work, and they have no abilities. Roles, files, users, keys and the activity record all stay. Switching it on again brings everything back as it was.</p>')
+            . '<p>While it is off, restricted users cannot sign in, their app keys do not work, and they have no abilities. Roles, block rules, users, keys and the activity record all stay. Switching it on again brings everything back as it was.</p>')
             . self::fold('How to connect an AI assistant in your web browser', self::steps([
                 'Open “Create an AI user” and create the user without an app key. You get two parts, shown once: one for you and one for the AI.',
                 'Open a separate Chrome profile that you keep for the AI. In your usual profile, the assistant may be using your own administrator sign-in.',
@@ -64,7 +63,7 @@ final class Guide {
                 'The assistant first tells you which menus it sees. Check that they fit what this user may do before you give it work.',
             ]) . '<p>The message holds no password. It tells the assistant to stop when it is signed out, sees another account or cannot work in your browser.</p>')
             . self::fold('How to connect an AI assistant with an app key', self::steps([
-                'Open “Create an AI user” or “Restrict an existing user” and choose what the user may do. A typical role such as Editor or Author needs no file.',
+                'Open “Create an AI user” or “Restrict an existing user” and choose what the user may do. A typical role such as Editor or Author needs no block rules.',
                 'Open the user under “Restricted users” and select “Create app key”. A new AI user can get its first key when you create it.',
                 'Select “Copy message” and paste it to your AI assistant, for example Claude or ChatGPT. It says how to connect and what is not allowed.',
                 'Ask the assistant to run the first check in the message and tell you the result.',
@@ -80,12 +79,12 @@ final class Guide {
             'You only need this for your own limits. Choosing a typical role for a user makes the matching AI role by itself.',
             'Open “Create an AI role” and enter a name.',
             'Choose the starting role. The AI begins with everything that role can do on this site, including abilities added by plugins.',
-            'Add a restriction file if the AI must not see or change something. Start from the example.',
             'Select “Create role”, then open the role and read what it can and cannot do.',
-            'Look through the restricted plugins above. A tool that is not on that list follows the role and its file.',
-        ]) . '<h4>Later changes</h4><ul class="hws-ai-list"><li>To change the rules, upload a complete new file. It replaces the old one.</li><li>To go back, open “Earlier versions” and restore one.</li>'
+            'If the AI must not see or change something, type it under “Block rules” in the open role. “How to write block rules” has an example.',
+            'Look through the restricted plugins above. A tool that is not on that list follows the role and its block rules.',
+        ]) . '<h4>Later changes</h4><ul class="hws-ai-list"><li>To change the rules, open the role, edit the lines under “Block rules” and save.</li><li>To go back, open “Earlier versions” and restore one.</li>'
             . '<li>To delete a role, first give its users another role or remove their restriction.</li><li>If HWS Base Tools is switched off, AI users keep their accounts but have no abilities until it is on again.</li></ul>')
-            . self::fold('How to write the restriction file', self::file())
+            . self::fold('How to write block rules', self::rules())
             . self::fold('How to create an AI user', self::steps([
                 'Open “Create an AI user”, choose what it may do, and enter a username and an email address no other account uses.',
                 'Select “Generate password”, or type your own. The list under the field shows what it still needs.',
@@ -100,30 +99,51 @@ final class Guide {
         return '<ol class="hpc-steps"><li>' . implode('</li><li>', array_map('esc_html', $steps)) . '</li></ol>';
     }
 
-    /** Describe the file field by field, then give the complete example and the names it may use. */
-    private static function file(): string {
-        $html = '<p>The file is plain text in JSON form, saved with a simple name such as my-rules.json. Only version is required. A replacement removes any earlier file rules you leave out. Permanent limits always remain.</p><h4>Fields</h4><dl class="hws-ai-fields">';
-        foreach (self::FIELDS as $name => [$does, $accepts, $example]) {
-            $html .= '<dt><code>' . esc_html($name) . '</code></dt><dd>' . esc_html($does) . '<br><span>Accepts: ' . esc_html($accepts) . '</span><br><span>Example: <code>' . esc_html($example) . '</code></span></dd>';
+    /** Describe every kind of rule: what it does, what it takes and an example line. With files, add the matching JSON field. */
+    public static function kinds(bool $files = false): string {
+        $html = '<dl class="hws-ai-fields">';
+        foreach (self::FIELDS as $field => [$does, $accepts, $example]) {
+            // Only an empty policy writes no line, and file editing, which is always blocked.
+            $lines = RuleText::write([$field => json_decode($example)]) ?: RuleText::KINDS[$field] . ': blocked';
+            $html .= '<dt><code>' . esc_html(RuleText::KINDS[$field]) . '</code></dt><dd>' . esc_html($does) . '<br><span>Accepts: ' . esc_html($accepts) . '</span><br><span>Example: <code>'
+                . implode('</code> <code>', array_map('esc_html', explode("\n", $lines))) . '</code></span>'
+                . ($files ? '<br><span>In a JSON file: <code>' . esc_html('"' . $field . '": ' . $example) . '</code></span>' : '') . '</dd>';
         }
-        $html .= '</dl><h4>File rules</h4><ul class="hws-ai-list"><li>Up to 64 KB, with letters, digits, _ and - in the file name.</li><li>Up to 256 values in a list, with no value repeated.</li>'
-            . '<li>No comments, backslashes, angle brackets or extra fields.</li><li>If anything is wrong, nothing is saved and each problem is listed.</li></ul>'
-            . '<h4>Plugins and tables</h4><p>Use the plugin folder, not its display name. WordPress can identify registered screens, actions, data handlers and content types by their code. Shared permissions, aliases and indirect handlers can be ambiguous. Add exact denials for anything the plugin shares or delegates.</p>'
+        return $html . '</dl>';
+    }
+
+    /** Say what one kind of rule accepts, for the message about a wrong line. */
+    public static function accepts(string $field): string {
+        return self::FIELDS[$field][1];
+    }
+
+    /** Explain the lines first, then files, the server and the limits of the rules, with the complete example. */
+    private static function rules(): string {
+        $names = Access::grants();
+        return '<p>Open the role under “AI roles” and use the box under “Block rules”.</p>' . self::steps([
+                'Write one rule on each line: the kind of rule, a colon and the name. Start a note with #.',
+                'Take the names from “Names on this site” under the box. Selecting a name adds the line for you.',
+                'Select “Check rules”. It lists what will be blocked, names every wrong line by its number and saves nothing.',
+                'Select “Save rules”. The rules apply at once to every AI user with this role.',
+            ]) . '<p>The box holds all rules of the role. Removing a line removes that rule. Every save is kept under “Earlier versions”, where you can restore it. A rule for a plugin or table this site does not have is kept with a warning, because it blocks nothing.</p>'
+            . '<h4>Kinds of rules</h4>' . self::kinds(true)
+            . '<h4>Plugins and tables</h4><p>Use the plugin folder, not its display name. WordPress can identify registered screens, actions, data handlers and content types by their code. Shared permissions, aliases and indirect handlers can be ambiguous. Add exact rules for anything the plugin shares or delegates.</p>'
             . '<p>While the AI is signed in, WordPress refuses reads and writes that mention a listed table, even inside a comment or text value. A core table can make whole screens unusable. Direct database connections, cached results, views that hide the table name, tasks without that account and queries before WordPress identifies the user need separate protection.</p>'
-            . '<h4>From the server</h4><p>Run <code>wp hws ai report --user=&lt;administrator&gt;</code> on the site. The report lists everything it can find as blocked. Keep only what the AI must lose. Check with <code>wp hws ai apply &lt;role&gt; &lt;file&gt; --dry-run</code>, remove <code>--dry-run</code> to save, then use <code>wp hws ai read &lt;role&gt;</code>. Supply the administrator on every command. Applying a file is refused while AI access is off. The ready-made role is <code>hws_ai_administrator</code>.</p>'
+            . '<h4>Rules in a file</h4><p>You can upload the same rules as a file, or paste a JSON file into the box, which turns it into lines. A file replaces every rule the role had.</p><ul class="hws-ai-list"><li>A .txt file holds the same lines as the box.</li><li>A .json file needs "version": 1 and may use the fields above. No comments, backslashes, angle brackets or extra fields.</li>'
+            . '<li>Up to 64 KB, with letters, digits, _ and - in the file name.</li><li>Up to 256 rules of one kind, with none repeated.</li><li>If anything is wrong, nothing is saved and each problem is listed.</li></ul>'
+            . '<h4>From the server</h4><p>Run <code>wp hws ai report --user=&lt;administrator&gt;</code> on the site. The report lists everything it can find as blocked. Keep only what the AI must lose. Check with <code>wp hws ai apply &lt;role&gt; &lt;file&gt; --dry-run</code>, remove <code>--dry-run</code> to save, then use <code>wp hws ai read &lt;role&gt;</code>. The file is .json, or .txt with lines. Supply the administrator on every command. Applying a file is refused while AI access is off. The ready-made role is <code>hws_ai_administrator</code>.</p>'
             . '<h4>Complete example</h4><p>This example hides patient records, forms and personal details. Choose Administrator as the starting role. Replace the sample content types with your own, and review it with your privacy officer. It is a starting point, not a compliance guarantee.</p>'
             . '<p>Public pages, direct file addresses and plugins that skip WordPress permission checks need their own protection.</p>'
-            . self::download(self::example(), 'ai-hipaa.json', 'Download the example file')
-            . self::fold('Show the example to copy', CodeDisplay::render(self::example(), ['language' => 'json', 'title' => 'ai-hipaa.json', 'max_height' => 0]));
-        $names = Access::grants();
-        return $html . self::fold('Abilities a file can add on this site (' . count($names) . ')', '<p>' . implode(' ', array_map(static fn($name) => '<code>' . esc_html($name) . '</code>', $names)) . '</p>')
+            . self::download(self::example('txt'), 'ai-hipaa.txt', 'Download the example as lines') . self::download(self::example('json'), 'ai-hipaa.json', 'Download the example as a JSON file')
+            . self::fold('Show the example to copy', CodeDisplay::render(self::example('txt'), ['language' => 'text', 'title' => 'ai-hipaa.txt', 'max_height' => 0]))
+            . self::fold('Abilities a rule can add on this site (' . count($names) . ')', '<p>' . implode(' ', array_map(static fn($name) => '<code>' . esc_html($name) . '</code>', $names)) . '</p>')
             . self::fold('For developers', '<p>These filters can only add restrictions. The README has their arguments and examples.</p><ul class="hws-ai-list"><li><code>hws_base_tools_ai_deny_capability</code></li>'
                 . '<li><code>hws_base_tools_ai_hide_post</code></li><li><code>hws_base_tools_ai_deny_request</code></li><li><code>hws_base_tools_ai_restricted_plugins</code></li></ul>');
     }
 
-    /** Read the shipped example, so the page and the download never differ. */
-    public static function example(): string {
-        return (string) file_get_contents(PluginMetadata::root_path() . '/docs/ai-hipaa.json');
+    /** Read the shipped example, as lines (txt) or as a file (json), so the page and the download never differ. */
+    public static function example(string $form): string {
+        return (string) file_get_contents(PluginMetadata::root_path() . '/docs/ai-hipaa.' . $form);
     }
 
     /** Offer a document as a download without storing it anywhere. */

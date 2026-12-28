@@ -19,22 +19,22 @@ final class Policy {
         'file_editing' => 'Block file editing (always enforced)',
     ];
 
-    /** Accept only actual HTTP uploads and bound the read independently of PHP metadata. */
-    public static function upload(array $file): array {
+    /** Accept only actual HTTP uploads, bound the read independently of PHP metadata and return the text. */
+    public static function upload(array $file): string {
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
-            throw new \InvalidArgumentException('file: upload failed. Choose a JSON file up to 64 KiB.');
+            throw new \InvalidArgumentException('file: upload failed. Choose a .json or .txt file up to 64 KiB.');
         }
         self::filename((string) $file['name']);
         if (!in_array(strtolower((string) ($file['type'] ?? '')), ['application/json', 'text/json', 'text/plain', 'application/octet-stream', ''], true)) {
-            throw new \InvalidArgumentException('file: expected JSON content.');
+            throw new \InvalidArgumentException('file: expected plain text or JSON.');
         }
-        return self::parse((string) file_get_contents($file['tmp_name'], false, null, 0, self::LIMIT + 1));
+        return (string) file_get_contents($file['tmp_name'], false, null, 0, self::LIMIT + 1);
     }
 
     /** Both transports record only a safe file name in revision history. */
     public static function filename(string $name): void {
-        if (!preg_match('/^[a-zA-Z0-9_-]+\.json$/D', $name)) {
-            throw new \InvalidArgumentException('file: use a simple name ending in .json.');
+        if (!preg_match('/^[a-zA-Z0-9_-]+\.(json|txt)$/D', $name)) {
+            throw new \InvalidArgumentException('file: use a simple name ending in .json or .txt.');
         }
     }
 
@@ -77,6 +77,11 @@ final class Policy {
                 $errors[] = "$key: duplicate field.";
             }
         }
+        return self::check($data, $grantable, $errors);
+    }
+
+    /** Check every rule and value. A JSON file, an upload, the text box and the server command all end here. */
+    public static function check(array $data, ?array $grantable = null, array $errors = []): array {
         if (($data['version'] ?? null) !== 1) {
             $errors[] = 'version: exactly the integer 1 is required.';
         }

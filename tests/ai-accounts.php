@@ -6,8 +6,15 @@
  */
 declare(strict_types=1);
 
+namespace HWS\BaseTools\AI {
+    /** Accept only the file the test has just written, as PHP does for a real upload. */
+    function is_uploaded_file(string $path): bool {
+        return $path !== '' && $path === $GLOBALS['sent_file'];
+    }
+}
+
 namespace {
-    use HWS\BaseTools\AI\{Access, AccountPassword, Accounts, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch, UserView};
+    use HWS\BaseTools\AI\{Access, AccountPassword, Accounts, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, RuleBox, RuleText, SiteSwitch, UserView};
 
     if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/wp-includes/version.php')) {
         fwrite(STDERR, "Give the folder of a WordPress copy.\n");
@@ -26,7 +33,7 @@ namespace {
     $_SERVER['REQUEST_METHOD'] = 'POST';
     foreach (['version', 'compat', 'compat-utf8', 'utf8', 'load', 'plugin', 'class-wp-error', 'class-wp-list-util', 'class-wp-token-map', 'functions', 'cache', 'class-wp-object-cache', 'formatting', 'pomo/entry', 'pomo/translations', 'l10n', 'class-wp-locale', 'class-wp-locale-switcher', 'option', 'meta',
         'class-wp-role', 'class-wp-roles', 'class-wp-user', 'class-wp-user-query', 'class-wp-meta-query', 'capabilities', 'user', 'class-wp-session-tokens',
-        'class-wp-user-meta-session-tokens', 'class-wp-application-passwords', 'pluggable', 'link-template', 'general-template', 'http', 'kses', 'post', 'class-wp-post-type',
+        'class-wp-user-meta-session-tokens', 'class-wp-application-passwords', 'pluggable', 'link-template', 'general-template', 'http', 'kses', 'post', 'class-wp-post', 'class-wp-post-type',
         'class-wp-http-response', 'rest-api', 'rest-api/class-wp-rest-request', 'rest-api/class-wp-rest-response', 'rest-api/class-wp-rest-server'] as $file) {
         if (is_file(ABSPATH . 'wp-includes/' . $file . '.php')) {
             require_once ABSPATH . 'wp-includes/' . $file . '.php';
@@ -66,6 +73,8 @@ namespace {
             }
             return null;
         }
+        /** The tables a rule may name on this site. */
+        public function get_col($sql = null): array { return ['wp_posts', 'wp_gf_entry']; }
         /** The site lock is always free here. */
         public function get_var($sql = null): string { return '1'; }
         /** Nothing else is stored outside the cache. */
@@ -75,6 +84,7 @@ namespace {
     }
 
     $failed = 0;
+    $sent_file = '';
     /** Count one plain statement about the behaviour. */
     function check(bool $holds, string $statement): void {
         global $failed;
@@ -194,6 +204,18 @@ namespace {
         $answer = is_wp_error($allowed) ? $allowed : rest_get_server()->dispatch(new WP_REST_Request($method, $route));
         unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
         return is_wp_error($answer) ? $answer->get_error_code() : ($answer->is_error() ? $answer->as_error()->get_error_code() : $answer->get_data());
+    }
+
+    /** Send the text box of a role as the browser does, as a small text file. */
+    function box(string $operation, string $slug, string $text): mixed {
+        $file = tmpfile();
+        fwrite($file, $text);
+        $GLOBALS['sent_file'] = stream_get_meta_data($file)['uri'];
+        $_FILES['policy'] = ['name' => 'rules.txt', 'type' => 'text/plain', 'tmp_name' => $GLOBALS['sent_file'], 'error' => UPLOAD_ERR_OK, 'size' => strlen($text)];
+        $result = change(1, ['operation' => $operation, 'role' => $slug, 'revision' => version($slug)]);
+        fclose($file);
+        $_FILES = [];
+        return $result;
     }
 
     /** Give the current version of a role, as the page would. */
@@ -347,6 +369,44 @@ namespace {
     check(update_user_meta(3, 'wp_capabilities', ['administrator' => true]) === false && $meta[3]['wp_capabilities'] === ['hws_ai_editor' => true], 'AI account cannot change its own role');
     check(update_option(RestrictedUsers::OPTION, []) === false && update_option(SiteSwitch::OPTION, '0') === false && get_option(RestrictedUsers::OPTION) === '', 'AI account cannot read or change the records and the switch');
 
+    // The text box of a role.
+    wp_set_current_user(1);
+    $folder = basename(dirname(__DIR__));
+    $kept = Roles::all()['hws_ai_editor'];
+    $typed = "# Our own plugin\nplugin: $folder\ntable: wp_gf_entry\ndata address: /hidden/v1\n";
+    $result = box('check', 'hws_ai_editor', $typed);
+    check($result['dry_run'] && !$result['warnings'] && !$result['converted'] && str_contains($result['html'], "($folder)") && str_contains($result['html'], 'wp_gf_entry') && Roles::all()['hws_ai_editor'] === $kept, 'AI box check lists what will be blocked and saves nothing');
+    $result = box('check', 'hws_ai_editor', "plugin: {$folder}x\ntable: wp_gf_entri");
+    check(count($result['warnings']) === 2 && str_contains($result['warnings'][0], "Line 1: no plugin folder is named “{$folder}x”") && str_ends_with($result['warnings'][0], "Did you mean “{$folder}”?") && str_contains($result['warnings'][1], 'Did you mean “wp_gf_entry”?'), 'AI box check warns about a plugin and a table that are not here and suggests the near name');
+    $result = box('check', 'hws_ai_editor', '{"version":1,"plugins":["' . $folder . '"],"exports":true}');
+    check($result['converted'] && $result['text'] === "plugin: $folder\nexports: blocked", 'AI box check turns pasted JSON into lines');
+    $result = box('rules', 'hws_ai_editor', "plugin: ok-name\nplugin one\nadd ability: nothing");
+    check(is_wp_error($result) && str_starts_with($result->get_error_message(), 'Line 2: ') && str_contains($result->get_error_message(), 'Line 3: "nothing" is not an ability') && Roles::all()['hws_ai_editor'] === $kept, 'AI box names the wrong lines and saves nothing');
+    $result = box('rules', 'hws_ai_editor', $typed);
+    $now = Roles::all()['hws_ai_editor'];
+    $last = end($now['history']);
+    check($result['revision'] === count($kept['history']) + 1 && $now['policy']['plugins'] === [$folder] && $now['name'] === $kept['name'] && $last['text'] === rtrim($typed) && $last['file'] === '' && $last['event'] === 'AI block rules saved', 'AI box saves a new version with the text as typed');
+    ob_start(); // Core prints its stylesheet with the first control.
+    $screen = RuleBox::form('hws_ai_editor', $now, $last, count($now['history']));
+    ob_end_clean();
+    check(str_contains($screen, '># Our own plugin' . "\n") && !str_contains(FormView::area('# {attrs} </textarea>', 2), '# {attrs}'), 'AI box shows the saved text with its notes');
+    check(request('writer', $key, '/hidden/v1/list') === 'ai_forbidden', 'AI box rules apply to a working key at once');
+    change(1, ['operation' => 'edit', 'role' => 'hws_ai_editor', 'revision' => version('hws_ai_editor'), 'name' => 'AI Writer', 'base' => 'editor']);
+    $history = Roles::all()['hws_ai_editor']['history'];
+    check(RuleText::saved(end($history)) === rtrim($typed) && Roles::all()['hws_ai_editor']['name'] === 'AI Writer', 'AI role edit without a file keeps the typed rules');
+    box('rules', 'hws_ai_editor', '');
+    check(RuleText::write(Roles::all()['hws_ai_editor']['policy']) === '' && request('writer', $key, '/hidden/v1/list') === ['user' => 3], 'AI box saved empty lifts every rule');
+    change(1, ['operation' => 'restore', 'role' => 'hws_ai_editor', 'revision' => version('hws_ai_editor'), 'source' => count($kept['history']) + 1]);
+    $history = Roles::all()['hws_ai_editor']['history'];
+    check(RuleText::saved(end($history)) === rtrim($typed) && request('writer', $key, '/hidden/v1/list') === 'ai_forbidden', 'AI restore brings the typed rules and their notes back');
+    // The test's own data address answers from this plugin's folder, so the plugin rule must go before the next part.
+    change(1, ['operation' => 'restore', 'role' => 'hws_ai_editor', 'revision' => version('hws_ai_editor'), 'source' => count($kept['history'])]);
+    $history = Roles::all()['hws_ai_editor']['history'];
+    check(end($history)['file'] === 'rules.json' && !isset(end($history)['text']) && request('writer', $key, '/test/v1/open') === ['user' => 3], 'AI restore of an uploaded file replaces the typed rules');
+    wp_set_current_user(1);
+    check(is_wp_error(box('rules', Roles::ADMIN, "# more\nadd ability: read")) && !Roles::all()[Roles::ADMIN]['policy']['grant'], 'AI box cannot add abilities to AI Administrator');
+    check(is_wp_error(change(3, ['operation' => 'rules', 'role' => 'hws_ai_editor', 'revision' => 1])), 'AI account cannot save block rules');
+
     // The switch, with restricted accounts and a working key.
     wp_set_current_user(1);
     $before = [Roles::all(), $meta[3]['wp_capabilities'], AppKeys::all(3)[0]['uuid']];
@@ -401,7 +461,7 @@ namespace {
     $refused = change(1, ['operation' => 'key', 'user' => 4]);
     check(is_wp_error($refused) && str_starts_with($refused->get_error_message(), 'Wordfence') && !AppKeys::all(4), 'AI key is not made where Wordfence blocks app keys, and the reason is given');
     $events = array_column(array_map(static fn($entry) => $entry->to_array(), Roles::logger()->all()), 'message');
-    foreach (['AI access switched on', 'AI access switched off', 'AI user restricted', 'AI user role changed', 'AI restriction removed', 'AI app key created', 'AI app key deleted'] as $event) {
+    foreach (['AI block rules saved', 'AI access switched on', 'AI access switched off', 'AI user restricted', 'AI user role changed', 'AI restriction removed', 'AI app key created', 'AI app key deleted'] as $event) {
         check(in_array($event, $events, true), 'AI activity records: ' . $event);
     }
     echo $failed ? "$failed failed.\n" : "All AI account checks passed.\n";

@@ -1,5 +1,5 @@
 <?php
-/** Put ability names and file rules into words an administrator can read. */
+/** Put ability names and block rules into words an administrator can read. */
 declare(strict_types=1);
 
 namespace HWS\BaseTools\AI;
@@ -29,7 +29,7 @@ final class Abilities {
     ];
     /** Close relatives of the areas above and old WordPress levels, which add nothing for the reader. */
     private const RELATED = '/^(?:level_\d+|edit_dashboard|manage_links|rank_math_.+|(?:edit|delete)_(?:published|private|others)_(?:posts|pages)|read_private_(?:posts|pages))$/';
-    /** WordPress screens a restriction file commonly names. */
+    /** WordPress screens that block rules commonly name. */
     private const SCREENS = [
         'users.php' => 'Users', 'user-edit.php' => 'Edit user', 'profile.php' => 'Profile', 'tools.php' => 'Tools', 'export.php' => 'Export',
         'import.php' => 'Import', 'edit-comments.php' => 'Comments', 'export-personal-data.php' => 'Export personal data',
@@ -64,7 +64,7 @@ final class Abilities {
         return count(array_filter(array_diff($held, $named), static fn($cap) => !preg_match(self::RELATED, $cap)));
     }
 
-    /** Describe what one restriction file takes away. Exact addresses are marked for display as code. */
+    /** Describe what a set of block rules takes away. Exact addresses are marked for display as code. */
     public static function rules(array $policy): array {
         $rows = [];
         $screens = array_unique(array_merge($policy['screens'], $policy['menus']));
@@ -86,7 +86,11 @@ final class Abilities {
         if (Access::noExport($policy)) {
             $rows[] = ['Exports', ['every bulk export is blocked'], false];
         }
-        foreach (['plugins' => 'Plugins it cannot use or switch', 'tables' => 'Database tables it cannot query',
+        if (!empty($policy['plugins'])) {
+            $names = array_change_key_case(SiteReport::plugins());
+            $rows[] = ['Plugins it cannot use or switch', array_map(static fn($folder) => isset($names[strtolower($folder)]) ? $names[strtolower($folder)] . ' (' . $folder . ')' : $folder, $policy['plugins']), false];
+        }
+        foreach (['tables' => 'Database tables it cannot query',
             'options' => 'Settings it cannot read or change', 'rest' => 'Data addresses it cannot use', 'ajax' => 'Background actions it cannot run'] as $key => $label) {
             if (!empty($policy[$key])) {
                 $rows[] = [$label, $policy[$key], true];

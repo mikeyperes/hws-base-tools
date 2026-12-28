@@ -15,17 +15,19 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ### AI roles, restrictions and accounts
 
-- **Does** — Administrators switch AI access on or off, create AI users, restrict existing users, give them app keys and manage AI roles with their restriction files. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
+- **Does** — Administrators switch AI access on or off, create AI users, restrict existing users, give them app keys and manage AI roles with their block rules, typed as lines or sent as a file. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
 - **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI access on this site (`hws_base_tools_ai_enabled`, `1` or `0`). A site that never saved it counts as on when it has AI roles. Definitions are in `hws_base_tools_ai_roles` and earlier roles of restricted users in `hws_base_tools_ai_users`. Only accounts assigned an AI role are affected.
-- **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
+- **Use** — Open a role under “AI roles” and type under “Block rules”. The HIPAA example comes [as lines](docs/ai-hipaa.txt) and [as JSON](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
 - **Style** — `assets/admin/ai.css`, scoped to `#hws-ai`, adds spacing, focus and the role row to Hexa WP Core's cards, folds, fields, notices and buttons.
-- **Code** — [AI module](src/AI/AiModule.php), [on/off switch](src/AI/SiteSwitch.php), [restricted users](src/AI/RestrictedUsers.php), [role codes in the forms](src/AI/RoleChoice.php), [what became of a change](src/AI/Outcome.php), [password rules](src/AI/AccountPassword.php), [app keys](src/AI/AppKeys.php), [message for the assistant](src/AI/Handover.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
+- **Code** — [AI module](src/AI/AiModule.php), [on/off switch](src/AI/SiteSwitch.php), [restricted users](src/AI/RestrictedUsers.php), [role codes in the forms](src/AI/RoleChoice.php), [what became of a change](src/AI/Outcome.php), [password rules](src/AI/AccountPassword.php), [app keys](src/AI/AppKeys.php), [message for the assistant](src/AI/Handover.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [rules as lines](src/AI/RuleText.php), [rules box](src/AI/RuleBox.php), [names on the site](src/AI/SiteReport.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
 
-The tab is one column. While AI access is off it shows the toggle and one line. While it is on, the steps, the restricted users, the two user forms, the roles, the role form, the permanent limits, the instructions and the activity follow. A role row shows its name, starting role, number of users and file. Opening it shows what the role can and cannot do in plain words, the file with who uploaded it and when, exact ability names, editing, earlier versions with restore, and deletion.
+The tab is one column. While AI access is off it shows the toggle and one line. While it is on, the steps, the restricted users, the two user forms, the roles, the role form, the permanent limits, the instructions and the activity follow. A role row shows its name, starting role, number of users and where its rules came from. Opening it shows what the role can and cannot do in plain words, the block rules with who saved them and when, the box to change them, exact ability names, editing, earlier versions with restore, and deletion.
 
 #### What the forms send and what the screen says
 
 Every form sends a role as a code worked out from its identifier (`RoleChoice::code()`), because server firewalls refuse a `role` field that contains the word "administrator". Codes exist only in the forms: saved roles, users and server commands keep the identifiers. A code the site does not know is refused with a request to reload the page.
+
+The rules box sends its text as a small text file (`rules.txt` in the `policy` field), the way an uploaded rules file arrives. Firewalls read form fields and refuse table names and addresses in them, and a file part is not a form field.
 
 When the answer does not come from this plugin, the screen says why above the button. An answer code from 400 to 499 means the request was turned away and nothing was saved. After a server error, an unreadable answer or a lost connection, the screen asks the site (`hws_base_tools_ai_outcome`) and says whether the change was saved, was not saved, is still running, or could not be checked. Each change carries a random number that its activity entries keep for this question.
 
@@ -33,11 +35,11 @@ A problem shown under a field follows what is typed and goes away once the value
 
 #### Permanent limits
 
-These apply to every AI account, with or without a file. A file cannot lift them. `Access::FLOOR` is the one list of abilities. `Requests` and `Content` refuse the matching saves on direct requests.
+These apply to every AI account, with or without block rules. A rule cannot lift them. `Access::FLOOR` is the one list of abilities. `Requests` and `Content` refuse the matching saves on direct requests.
 
 | Area | An AI account can never |
 | --- | --- |
-| AI roles | open the AI section or change a role or its file |
+| AI roles | open the AI section or change a role or its block rules |
 | Users | create, edit, promote, remove or delete anyone, or change its own role |
 | Sign-in | create application passwords, or change another person's two-factor sign-in or passkeys, including resetting or ending their grace period in Wordfence |
 | Plugins and themes | install, update, delete or edit the files of one |
@@ -47,36 +49,36 @@ These apply to every AI account, with or without a file. A file cannot lift them
 | Networks | act as a network administrator |
 | Listed plugins | open, use, activate or deactivate plugins that run code, edit files or replace the database |
 
-An AI account can still set up two-factor sign-in for itself (`wf2fa_activate_2fa_self`). `wf2fa_activate_2fa_others` and `wfls_manage_passkey_others` are never available. Other settings follow the role and its file, including the site's general two-factor settings (`wf2fa_manage_settings`), which a file can deny.
+An AI account can still set up two-factor sign-in for itself (`wf2fa_activate_2fa_self`). `wf2fa_activate_2fa_others` and `wfls_manage_passkey_others` are never available. Other settings follow the role and its block rules, including the site's general two-factor settings (`wf2fa_manage_settings`), which a rule can deny.
 
 #### Switch AI access on and off
 
 The toggle saves at once. Switching off asks first when restricted users exist. While off, every AI account is locked: no sign-in, no app key and no abilities, including open sessions. Roles, files, versions, users, keys and activity stay, and switching on restores them. Every change is refused while off, including `wp hws ai apply` with or without `--dry-run`. `wp hws ai read` and `wp hws ai report` keep working. Each switch is recorded.
 
-Switching on creates **AI Administrator** (`hws_ai_administrator`) when it is missing. This dedicated role follows the enabled capabilities of this site's Administrator, including future changes, minus the permanent limits and its file. Its base is fixed and its file must have no grants. Switching on again preserves its policy and history. Installation alone creates no roles or accounts. The AI user creation form assigns only the selected AI role. Additional active assignments lock an AI Administrator account. Existing custom roles retain their bases and version 1 grants.
+Switching on creates **AI Administrator** (`hws_ai_administrator`) when it is missing. This dedicated role follows the enabled capabilities of this site's Administrator, including future changes, minus the permanent limits and its block rules. Its base is fixed and its rules must add no abilities. Switching on again preserves its policy and history. Installation alone creates no roles or accounts. The AI user creation form assigns only the selected AI role. Additional active assignments lock an AI Administrator account. Existing custom roles retain their bases and version 1 grants.
 
 #### Typical roles
 
-Every role choice offers the site's ordinary WordPress roles first. Choosing one, such as Editor, needs no file. It creates the matching AI role on first use (`hws_ai_editor`, named “AI Editor”), which follows that role's enabled capabilities minus the permanent limits. Later it can take a restriction file like any other AI role.
+Every role choice offers the site's ordinary WordPress roles first. Choosing one, such as Editor, needs no rules. It creates the matching AI role on first use (`hws_ai_editor`, named “AI Editor”), which follows that role's enabled capabilities minus the permanent limits. Later it can take block rules like any other AI role.
 
 #### Restrict an existing user
 
 Type a username or email address and choose what the user may do. The account keeps only the AI role. Its earlier roles and direct abilities are kept in `hws_base_tools_ai_users`, which no AI account can read or change. The limits apply at once, including to open sessions. The acting administrator, the last administrator and network administrators are refused, checked inside the site's save lock.
 
-**Restricted users** lists every account with an AI role, its file and its app keys. An administrator can change its role, create or delete app keys, and remove the restriction. Removing it deletes the app keys made here, ends every session and then returns the earlier roles and abilities. With none on record the form asks for a role. Changing the role on another WordPress screen also deletes the keys and the record.
+**Restricted users** lists every account with an AI role, its block rules and its app keys. An administrator can change its role, create or delete app keys, and remove the restriction. Removing it deletes the app keys made here, ends every session and then returns the earlier roles and abilities. With none on record the form asks for a role. Changing the role on another WordPress screen also deletes the keys and the record.
 
 #### App keys
 
 An app key is a WordPress application password marked with the AI section's own identifier. WordPress stores a scrambled copy, so the key is shown once, inside a message to copy to the assistant: the site address, username, key, how to connect, and what the role in force can and cannot do. The message never asks for the account's password. Hidden items are counted, never named. WordPress emails the user that a key was made, without the key.
 
 - A key signs in REST requests only. It never works on the sign-in page, on ordinary pages or for XML-RPC.
-- The role, its file, the permanent limits and the restricted plugins apply exactly as in a session. The early checks run again once WordPress has confirmed the key. A browser session without its REST nonce is still refused.
+- The role, its block rules, the permanent limits and the restricted plugins apply exactly as in a session. The early checks run again once WordPress has confirmed the key. A browser session without its REST nonce is still refused.
 - AI accounts cannot create, list or delete keys. Application passwords a user had before are refused while it is restricted, and a key made here is refused for an account without an AI role.
 - Where Wordfence, another plugin or a missing https address blocks application passwords, the section says so and makes no key. `AppKeys::blocked()` is the one place that decides it.
 
 #### How to create an AI role
 
-Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional JSON file. The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role and read what it can and cannot do, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Give its users another role or remove their restriction before deleting a role. Deleting it removes its history.
+Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional rules file (`.json` or `.txt`). The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role, type its block rules and read what it can and cannot do, then create a dedicated account. Uploading a file replaces every rule. Editing the name or starting role without a file keeps the rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Give its users another role or remove their restriction before deleting a role. Deleting it removes its history.
 
 Review the installed tools listed under “What no AI role can ever do” before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
 
@@ -84,9 +86,48 @@ General Settings can save ordinary changes. WordPress ignores protected fields i
 
 The starting role supplies all its enabled capabilities, including site-specific plugin permissions. Grants add existing site capabilities. For example, add manage_options and edit_theme_options to Editor to allow settings and navigation. To block activation and deactivation, deny activate_plugins. Denials, protected resources and permanent limits win. When HWS Base Tools is inactive, WordPress retains account records and assignment keys but supplies no AI role privileges. Reactivation restores the definitions. Use dedicated accounts with no additional roles, direct privileges or network super administrator access.
 
-#### How to write the restriction file
+#### How to write block rules
 
-Save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
+Open the role and use the box under “Block rules”. It shows the rules in force and holds all of them: removing a line removes that rule. Write one rule on each line as a kind, a colon and a name. Kinds are read in any case.
+
+```text
+# Form entries stay private
+plugin: gravityforms
+table: wp_gf_entry
+screen: export.php
+form: gravity:*
+setting: wp_mail_smtp
+exports: blocked
+```
+
+| Line | JSON field | Blocks |
+| --- | --- | --- |
+| `plugin: gravityforms` | `plugins` | the plugin's menu, direct address, data and its on/off switch |
+| `table: wp_gf_entry` | `tables` | database queries that name the table |
+| `screen: export.php`, `menu: gf_*` | `screens`, `menus` | an admin screen, in the menu and by address |
+| `content type: patient` | `post_types` | a whole content type |
+| `item: 12` | `post_ids` | one item and everything under it |
+| `form: gravity:*` | `forms` | forms and their entries |
+| `people: emails` | `user_data` | details about people (`list`, `emails` or `personal`) |
+| `setting: blogdescription` | `options` | reading and changing a setting |
+| `data address: /wp/v2/comments` | `rest` | a REST path and everything below it |
+| `background action: get-comments` | `ajax` | an AJAX or admin-post action |
+| `exports: blocked` | `exports` | every bulk export (`allowed` states the default) |
+| `file editing: blocked` | `file_editing` | nothing extra, since it is always blocked |
+| `remove ability: activate_plugins` | `deny` | an ability |
+| `add ability: manage_options` | `grant` | nothing: it adds an ability to a custom role |
+
+A line starting with `#` is a note. Notes, empty lines and the order are kept with each version and come back on restore. Notes are never shown to an AI account. The JSON field name also works as the kind (`plugins: gravityforms`).
+
+**Check rules** saves nothing. It lists what will be blocked in plain words and names each wrong line by its number. It warns when a plugin, table, content type or item is not on the site, with the nearest name if there is one. Such a rule is kept, because it starts to work once the name exists. **Save rules** runs the same check and applies the rules at once to every AI user with the role, including open sessions and app keys. Saving a box without rules asks first.
+
+“Names on this site” under the box lists the plugins, admin screens, content types, forms and tables found here. Selecting one adds or removes its line.
+
+Text starting with `{` is read as JSON, in the box, in a `.txt` or `.json` upload and on the server. `RuleText` turns lines into the JSON fields and back, and `Policy::check()` is the one check for every rule. Only typed text is stored next to its rules. For a JSON file the lines are written from the rules.
+
+#### Rules as a JSON file
+
+A `.txt` file holds the lines above. For JSON, save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
 
 version is the integer 1. grant and deny are arrays of capability names. Use the current grant list on the AI tab. Capability names come from roles registered on this site. A removed capability stops granting access. Unknown grants and mandatory prohibitions are refused. deny and options use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks AJAX and admin-post actions. Use letters, digits, underscores and hyphens.
 
@@ -106,7 +147,7 @@ Supply a site administrator with `--user` for every command. Select one site per
 
 ```bash
 wp hws ai report --user="$admin" > inventory.json
-# Review inventory.json and save only the intended denials as rules.json.
+# Review inventory.json and save only the intended denials as rules.json, or write them as lines in rules.txt.
 role=hws_ai_administrator
 revision=$(wp hws ai read "$role" --revision --user="$admin")
 wp hws ai apply "$role" rules.json --dry-run --revision="$revision" --user="$admin"
@@ -118,7 +159,7 @@ Run the report with standard WP-CLI and active plugins. It starts an admin-aware
 
 The report is a **deny list of candidates**. Applying it unchanged can close the entire dashboard. It lists installed plugins, menu targets visible in the selected admin context, content types, known form identifiers, site-prefixed tables and enabled role abilities. It reads form definitions, never submissions. Other form builders, unregistered dashboards, nonstandard table prefixes and capabilities generated only at request time require separate review. Unsupported names are reported on stderr. Large inventories split into valid documents. Use `--page=2` and later pages to review all names, then combine the selected restrictions into one file. Each upload replaces the previous document.
 
-Dry runs validate the role, file and optional revision without writing history or activity. A save uses the screen's site lock, parser, revision history and Core activity record. Readback returns policy JSON. Use `--revision` to obtain the revision alone. Errors return a nonzero exit status. For a fleet, prepare a different reviewed file per site. For example, use a tab-separated list of WordPress roots, administrator IDs and absolute file paths.
+`apply` takes a `.json` file or a `.txt` file with lines. An empty file is refused. Dry runs validate the role, file and optional revision without writing history or activity. Names the site does not have are reported on stderr and do not stop a save. A save uses the screen's site lock, parser, revision history and Core activity record. Readback returns policy JSON. Use `--revision` to obtain the revision alone. Errors return a nonzero exit status. For a fleet, prepare a different reviewed file per site. For example, use a tab-separated list of WordPress roots, administrator IDs and absolute file paths.
 
 ```bash
 while IFS=$'\t' read -r root admin file; do
@@ -137,13 +178,13 @@ Choose a typical role or an AI role, enter a unique username and account email, 
 The page scrolls to the result, a green box that starts with “✓ AI user created”, or “✓ App key created” for a new key. If the optional email failed, only that line is a warning. With an app key, the result is one message for the assistant. Without one, it has two parts:
 
 - **For you** has the steps, the sign-in page, the username and the password, each with its own copy button. The person signs in, in a separate Chrome profile kept for the AI, because an assistant in the usual profile may be using the person's own administrator sign-in.
-- **For the AI** is a message without the password. It gives the site and its dashboard address, says that the person has already signed in and which username the top right should show, and lists what the role can and cannot do. The assistant first says which menus it sees. It must stop when it is signed out, sees another account, cannot work in the person's browser or is refused something, and must ask before it publishes, deletes or changes anything visitors can see. When the role's file hides account names, the message says that only “Log out” is shown there.
+- **For the AI** is a message without the password. It gives the site and its dashboard address, says that the person has already signed in and which username the top right should show, and lists what the role can and cannot do. The assistant first says which menus it sees. It must stop when it is signed out, sees another account, cannot work in the person's browser or is refused something, and must ask before it publishes, deletes or changes anything visitors can see. When the role's rules hide account names, the message says that only “Log out” is shown there.
 
 `Handover` writes both messages on the site. The password never comes back from the site: the page puts it in the first part from the form itself.
 
 #### Complete version 1 example
 
-Choose Administrator and upload this complete example. To grant a custom capability, copy its exact name from the list on the AI tab. The inspector shows the resulting abilities. The policy applies to the starting role dynamically, including future plugin capabilities. Recheck the role when installing plugins. WordPress and site code can still refuse individual operations.
+Choose Administrator and upload this complete example, or paste it into the box. The same rules as lines are in [ai-hipaa.txt](docs/ai-hipaa.txt). To grant a custom capability, copy its exact name from the list on the AI tab. The inspector shows the resulting abilities. The policy applies to the starting role dynamically, including future plugin capabilities. Recheck the role when installing plugins. WordPress and site code can still refuse individual operations.
 
 ```json
 {
