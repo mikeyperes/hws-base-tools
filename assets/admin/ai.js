@@ -48,6 +48,19 @@
         return !wrong.length;
     }
 
+    // Summary: Keep a shown problem in step with its field while the person types.
+    // Issue: The length message was written once, on pressing the button, so it still said 15 characters after more were typed.
+    // Solution: Ask the browser again on every change and clear the problem once it is gone. A problem the site reported is
+    // cleared too, because it described the earlier value.
+    // Test: signed-in browser, "Create an AI user", a short password followed by more characters.
+    /** Update or remove the problem under the field that just changed. */
+    function recheck(control) {
+        const form = control.form;
+        if (!form || !control.name || !form.querySelector(`[data-field="${control.name}"] .hws-ai-errors:not([hidden])`)) return;
+        mark(form, control.name, control.validity.valid ? [] : [control.validationMessage]);
+        if (!form.querySelector('.hws-ai-errors:not([hidden])')) notice.hide(form.querySelector('[data-hpc-dynamic-notice]'));
+    }
+
     /** Reveal the delivery address only after an explicit choice. */
     function recipient() {
         const send = root.querySelector('[name="send"]');
@@ -132,6 +145,61 @@
         if (control) control.focus();
     }
 
+    /** Post to the plugin and return its own reply, or only the answer code when something else answered. Code 0 is a lost connection. */
+    async function post(action, values) {
+        values.set('action', `hws_base_tools_${action}`);
+        values.set('nonce', root.dataset.nonce);
+        let status = 0;
+        try {
+            const reply = await fetch(window.ajaxurl, {method: 'POST', body: values, credentials: 'same-origin', cache: 'no-store'});
+            status = reply.status;
+            const own = JSON.parse(await reply.text());
+            if (typeof own?.success === 'boolean') return {status, own};
+        } catch { /* The code alone says what happened. */ }
+        return {status};
+    }
+
+    /** Ask the site whether the change with this number was saved, after giving a request that is still running a moment. */
+    async function outcome(attempt) {
+        await new Promise((wait) => { setTimeout(wait, 1500); });
+        const values = new FormData();
+        values.set('attempt', attempt);
+        return (await post('ai_outcome', values)).own?.data?.state || 'unknown';
+    }
+
+    // Summary: Say what happened when the answer did not come from this plugin.
+    // Issue: A firewall refusal, a server error and a lost connection all read "No clear answer from the site".
+    // Solution: A code from 400 to 499 means the request was turned away before the plugin ran, so nothing was saved. After any
+    // other answer the site itself is asked, because the change may have been saved before the answer was lost.
+    // Test: signed-in browser, one change with each kind of answer.
+    /** Put the reason and the saved state above the button. Returns whether the change is certainly not saved. */
+    async function explain(form, status, attempt) {
+        const place = form.querySelector('[data-hpc-dynamic-notice]');
+        if (status >= 400 && status < 500) {
+            const reason = {
+                400: 'You are probably signed out of WordPress. Open this page again in a new tab, sign in and try again there.',
+                401: 'You are signed out of WordPress. Open this page again in a new tab, sign in and try again there.',
+                413: 'The file is larger than this server accepts.',
+                429: 'The server is receiving too many requests. Wait a minute and try again.',
+            }[status] || 'The server turned this request away before it reached WordPress. This is usually a security filter, not a mistake in the form. Send the code and the time to the person who looks after the server.';
+            notice.error(place, 'Nothing was saved', `${reason} (Code ${status}, ${new Date().toLocaleTimeString()})`);
+            return true;
+        }
+        const cause = status === 0 ? 'The connection to the site was lost before it answered.'
+            : status >= 500 ? `The site stopped with a server error (code ${status}).` : `The site sent an answer this page cannot read (code ${status}).`;
+        notice.info(place, 'Checking what was saved…', cause);
+        const state = await outcome(attempt);
+        const password = form.elements.password ? ' Press “Show password” and copy it first, because reloading clears it.' : '';
+        const [tone, title, next] = {
+            none: ['error', 'Nothing was saved', 'The site confirms that nothing changed. You can try again.'],
+            saved: ['warning', 'The change was saved', `Only the confirmation is missing. Reload the page to see the change.${password}`],
+            running: ['warning', 'The site is still working on it', `Wait a minute, then reload the page to see whether the change is there.${password}`],
+            unknown: ['warning', 'It is not known whether this was saved', `The site did not answer when asked. Reload the page and look under Activity before you try again.${password}`],
+        }[state];
+        notice[tone](place, title, `${cause} ${next}`);
+        return state === 'none';
+    }
+
     /** Send one change at a time and keep the form filled in when it is refused. */
     async function save(event) {
         event.preventDefault();
@@ -146,24 +214,23 @@
             return;
         }
         if (form.elements.role?.selectedOptions) values.set('revision', form.elements.role.selectedOptions[0].dataset.revision || '');
-        values.set('action', 'hws_base_tools_ai_save');
-        values.set('nonce', root.dataset.nonce);
+        const attempt = [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+        values.set('attempt', attempt);
         const button = form.querySelector('[data-save-ai]');
         const toggle = form.elements.enabled;
         busy = true;
         if (button) working.start(button);
         if (toggle) toggle.disabled = true;
         try {
-            const reply = await fetch(window.ajaxurl, {method: 'POST', body: values, credentials: 'same-origin', cache: 'no-store'});
-            const payload = await reply.json();
-            if (!payload.success) {
-                refuse(form, payload.data);
+            const {status, own} = await post('ai_save', values);
+            if (!own) {
+                if (await explain(form, status, attempt) && toggle) form.reset();
+            } else if (!own.success) {
+                refuse(form, own.data);
                 if (toggle) form.reset();
-            } else if (payload.data.handover) present(form, values, payload.data);
-            else reload(done[operation] || payload.data.message, payload.data.user ? row(payload.data)
-                : payload.data.role && operation !== 'delete' ? `ai-role-${payload.data.role.replaceAll('_', '-')}` : 'none');
-        } catch {
-            notice.warning(form.querySelector('[data-hpc-dynamic-notice]'), 'No clear answer from the site', 'Reload the page and check Activity before you try again.');
+            } else if (own.data.handover) present(form, values, own.data);
+            else reload(done[operation] || own.data.message, own.data.user ? row(own.data)
+                : own.data.role && operation !== 'delete' ? `ai-role-${own.data.role.replaceAll('_', '-')}` : 'none');
         } finally {
             values.delete('password');
             if (button) working.reset(button);
@@ -214,6 +281,7 @@
         if (event.target.name === 'send') recipient();
         if (event.target.name === 'enabled') event.target.form.requestSubmit();
     });
+    root.addEventListener('input', (event) => recheck(event.target));
     window.addEventListener('pagehide', forget);
     recipient();
     arrive();

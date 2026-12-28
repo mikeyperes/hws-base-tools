@@ -1,3 +1,9 @@
+# 13.80.1 - 2026-12-28
+
+- Send a neutral code for every role in the AI forms. A server firewall refuses a `role` field containing the word "administrator", so creating, restricting and changing users of AI Administrator failed on sites behind one. Saved roles and users are unchanged.
+- Say what happened when the site's answer does not arrive: a request the server turned away, a server error or a lost connection, each with whether the change was saved.
+- Keep a problem shown under a field in step with what is typed.
+
 # 13.80.0 - 2026-12-28
 
 - Replace the Enable AI access button with one on/off toggle. Off shows the toggle alone, locks every AI account and its app keys, refuses changes from the screen and the server, and deletes nothing. A site that already has AI roles counts as on.

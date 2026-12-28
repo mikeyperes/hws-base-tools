@@ -79,7 +79,7 @@ final class Roles {
 
     /** Keep audit fields explicit and never pass full request data to Core. */
     public static function log(string $event, array $details): void {
-        self::logger()->add(new ActivityLogEntry($event, $details, wp_get_current_user()->user_login, 'AI'));
+        self::logger()->add(new ActivityLogEntry($event, $details + Outcome::mark(), wp_get_current_user()->user_login, 'AI'));
     }
 
     /** Use the same permanent Core activity store for reading and recording. */
@@ -94,7 +94,9 @@ final class Roles {
         if (!self::admin() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return new \WP_Error('forbidden', 'Only site administrators can manage AI accounts.');
         }
-        return self::save(wp_unslash($_POST), $_FILES['policy'] ?? []);
+        $input = wp_unslash($_POST);
+        Outcome::begin($input);
+        return self::save(RoleChoice::read($input), $_FILES['policy'] ?? []);
     }
 
     /** Server delivery is restricted to existing roles and the same administrator as the screen. */
@@ -106,13 +108,19 @@ final class Roles {
             ['name' => $name, 'error' => UPLOAD_ERR_OK], $json, $dryRun);
     }
 
+    /** Name the one lock that every AI change on this site holds while it saves. */
+    public static function lock(): string {
+        global $wpdb;
+        return 'hws_ai_' . substr(hash('sha256', DB_NAME . ':' . $wpdb->prefix), 0, 48);
+    }
+
     /** Lock and re-read the site once so browser and server writes cannot overwrite a stale revision. */
     private static function save(array $input, array $file, ?string $json = null, bool $dryRun = false): array|\WP_Error {
         global $wpdb;
         // Summary: Serialize saves on the site's database connection.
         // Issue: Simultaneous option-based locks let a second writer reach a stale update.
         // Solution: A nonblocking named lock is atomic, releases on disconnect and requires no stored lock option.
-        $lock = 'hws_ai_' . substr(hash('sha256', DB_NAME . ':' . $wpdb->prefix), 0, 48);
+        $lock = self::lock();
         if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== 1) {
             return new \WP_Error('busy', 'Another change is in progress. Refresh and try again.');
         }

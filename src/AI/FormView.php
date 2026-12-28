@@ -28,7 +28,7 @@ final class FormView {
         return '<input type="' . esc_attr($type) . '" value="' . esc_attr($value) . '" {attrs} ' . $extra . '>';
     }
 
-    /** Render one choice list. Each option is value => [label, optional data-revision]. */
+    /** Render one list of roles. Each option is role => [label, optional data-revision]. */
     public static function select(array $options, string $chosen = ''): string {
         return '<select {attrs} required>' . self::options($options, $chosen) . '</select>';
     }
@@ -55,11 +55,11 @@ final class FormView {
             . ($own ? '<optgroup label="AI roles on this site">' . self::options($own, $chosen) . '</optgroup>' : '') . '</select>';
     }
 
-    /** Render the choices. A version number lets the save notice that a role changed in the meantime. */
+    /** Render the choices under their neutral codes. A version number lets the save notice that a role changed in the meantime. */
     private static function options(array $options, string $chosen): string {
         $html = '';
         foreach ($options as $value => [$label, $revision]) {
-            $html .= '<option value="' . esc_attr((string) $value) . '"' . ($revision ? ' data-revision="' . (int) $revision . '"' : '')
+            $html .= '<option value="' . esc_attr(RoleChoice::code((string) $value)) . '"' . ($revision ? ' data-revision="' . (int) $revision . '"' : '')
                 . selected($chosen, (string) $value, false) . '>' . esc_html($label) . '</option>';
         }
         return $html;
@@ -74,7 +74,7 @@ final class FormView {
     public static function close(string $operation, string $label, string $working, string $slug = '', int $revision = 0, string $class = 'hpc-button'): string {
         $html = '<input type="hidden" name="operation" value="' . esc_attr($operation) . '">';
         if ($slug !== '') {
-            $html .= '<input type="hidden" name="role" value="' . esc_attr($slug) . '"><input type="hidden" name="revision" value="' . $revision . '">';
+            $html .= '<input type="hidden" name="role" value="' . esc_attr(RoleChoice::code($slug)) . '"><input type="hidden" name="revision" value="' . $revision . '">';
         }
         return $html . DynamicNotice::render(['dismissible' => false])
             . '<div>' . DynamicButton::render(['label' => $label, 'working_label' => $working, 'class' => $class, 'attrs' => ['data-save-ai' => true]]) . '</div></form>';

@@ -19,9 +19,17 @@ Shared WordPress site configuration, administration, and operational tooling for
 - **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI access on this site (`hws_base_tools_ai_enabled`, `1` or `0`). A site that never saved it counts as on when it has AI roles. Definitions are in `hws_base_tools_ai_roles` and earlier roles of restricted users in `hws_base_tools_ai_users`. Only accounts assigned an AI role are affected.
 - **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
 - **Style** — `assets/admin/ai.css`, scoped to `#hws-ai`, adds spacing, focus and the role row to Hexa WP Core's cards, folds, fields, notices and buttons.
-- **Code** — [AI module](src/AI/AiModule.php), [on/off switch](src/AI/SiteSwitch.php), [restricted users](src/AI/RestrictedUsers.php), [app keys](src/AI/AppKeys.php), [message for the assistant](src/AI/Handover.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
+- **Code** — [AI module](src/AI/AiModule.php), [on/off switch](src/AI/SiteSwitch.php), [restricted users](src/AI/RestrictedUsers.php), [role codes in the forms](src/AI/RoleChoice.php), [what became of a change](src/AI/Outcome.php), [app keys](src/AI/AppKeys.php), [message for the assistant](src/AI/Handover.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
 
 The tab is one column. While AI access is off it shows the toggle and one line. While it is on, the steps, the restricted users, the two user forms, the roles, the role form, the permanent limits, the instructions and the activity follow. A role row shows its name, starting role, number of users and file. Opening it shows what the role can and cannot do in plain words, the file with who uploaded it and when, exact ability names, editing, earlier versions with restore, and deletion.
+
+#### What the forms send and what the screen says
+
+Every form sends a role as a code worked out from its identifier (`RoleChoice::code()`), because server firewalls refuse a `role` field that contains the word "administrator". Codes exist only in the forms: saved roles, users and server commands keep the identifiers. A code the site does not know is refused with a request to reload the page.
+
+When the answer does not come from this plugin, the screen says why above the button. An answer code from 400 to 499 means the request was turned away and nothing was saved. After a server error, an unreadable answer or a lost connection, the screen asks the site (`hws_base_tools_ai_outcome`) and says whether the change was saved, was not saved, is still running, or could not be checked. Each change carries a random number that its activity entries keep for this question.
+
+A problem shown under a field follows what is typed and goes away once the value is right.
 
 #### Permanent limits
 

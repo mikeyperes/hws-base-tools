@@ -25,7 +25,7 @@ final class AiModule implements ModuleInterface {
         AjaxActionRegistry::create([
             'action_prefix' => 'hws_base_tools', 'nonce_action' => 'hws_base_tools_ai',
             'nonce_field' => 'nonce', 'capability' => PluginMetadata::ADMIN_CAPABILITY,
-        ])->register(['ai_save' => ['callback' => [Roles::class, 'handle']]]);
+        ])->register(['ai_save' => ['callback' => [Roles::class, 'handle']], 'ai_outcome' => ['callback' => [Outcome::class, 'handle']]]);
     }
 
     /** Roles may have initialized before this module. Refuse privileges even for orphaned assignments. */

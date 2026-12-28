@@ -7,7 +7,7 @@
 declare(strict_types=1);
 
 namespace {
-    use HWS\BaseTools\AI\{Access, AiModule, AppKeys, Handover, RestrictedUsers, Roles, SiteSwitch};
+    use HWS\BaseTools\AI\{Access, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch};
 
     if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/wp-includes/version.php')) {
         fwrite(STDERR, "Give the folder of a WordPress copy.\n");
@@ -168,9 +168,12 @@ namespace {
     add_action('application_password_failed_authentication', 'rest_application_password_collect_status');
     add_action('application_password_did_authenticate', 'rest_application_password_collect_status', 10, 2);
 
-    /** Send one change as the browser would, as the given account. */
+    /** Send one change as the browser would, as the given account, with every role under the code its form shows. */
     function change(int $actor, array $fields): mixed {
         wp_set_current_user($actor);
+        foreach (array_intersect(['role', 'base'], array_keys($fields)) as $name) {
+            $fields[$name] = RoleChoice::code((string) $fields[$name]);
+        }
         $_POST = array_map('strval', $fields);
         try {
             $result = Roles::handle();
@@ -212,6 +215,35 @@ namespace {
     (new AiModule())->register();
     $store();
     check(is_wp_error(change(3, ['operation' => 'switch'])) && SiteSwitch::on(), 'AI switch refuses anyone but an administrator');
+
+    // What a form sends. A firewall refuses any role field that names the administrator.
+    ob_start(); // Core prints its stylesheet with the first control.
+    $lists = FormView::roles(Roles::all()) . FormView::roles([]) . FormView::select(array_map(static fn($label) => [$label, 0], Roles::bases()), 'administrator')
+        . FormView::close('delete', 'Delete role', 'Deleting', Roles::ADMIN, 1);
+    ob_end_clean();
+    preg_match_all('/value="([^"]*)"/', $lists, $sent);
+    check(count($sent[1]) > 12 && !preg_grep('/administrator/i', $sent[1]), 'AI form sends no role identifier that names the administrator');
+    check(str_contains(FormView::roles(Roles::all(), Roles::ADMIN), 'value="' . RoleChoice::code(Roles::ADMIN) . '" data-revision="1" selected'), 'AI form still selects the present role');
+    check(RoleChoice::read(['role' => RoleChoice::code(Roles::ADMIN), 'base' => RoleChoice::code('editor'), 'name' => 'x']) === ['role' => Roles::ADMIN, 'base' => 'editor', 'name' => 'x']
+        && RoleChoice::read(['role' => RoleChoice::code('base:author')]) === ['role' => 'base:author'], 'AI form codes return to the saved identifiers');
+    check(RoleChoice::read(['role' => Roles::ADMIN]) === ['role' => ''], 'AI form refuses an identifier sent past the codes');
+
+    // Asking about a change whose answer was lost.
+    /** Ask what became of one numbered change. */
+    $ask = static function (string $number): string {
+        $_POST = ['attempt' => $number];
+        $answer = Outcome::handle();
+        return is_wp_error($answer) ? $answer->get_error_code() : $answer['state'];
+    };
+    [$kept, $failed_try] = [str_repeat('a1', 16), str_repeat('b2', 16)];
+    change(1, ['operation' => 'create', 'name' => 'Numbered', 'base' => 'editor', 'attempt' => $kept]);
+    change(1, ['operation' => 'create', 'name' => '', 'base' => 'editor', 'attempt' => $failed_try]);
+    check($ask($kept) === 'saved' && $ask($failed_try) === 'none' && $ask('x') === 'invalid', 'AI outcome tells a saved change from one that was not');
+    wp_set_current_user(3);
+    check($ask($kept) === 'forbidden', 'AI outcome answers administrators only');
+    $numbered = array_key_last(Roles::all());
+    change(1, ['operation' => 'delete', 'role' => $numbered, 'revision' => 1]);
+    check(!isset(Roles::all()[$numbered]), 'AI form deletes a role by its code');
 
     // Restricting an account that already exists.
     foreach (['owner' => 'cannot restrict your own', 'nobody' => 'No user on this site'] as $name => $words) {

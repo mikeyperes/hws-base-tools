@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, Roles, SiteReport, SiteSwitch, TableGuard, Commands};
+use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, RoleChoice, Roles, SiteReport, SiteSwitch, TableGuard, Commands};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'SiteSwitch', 'RestrictedUsers', 'AppKeys', 'UserActions', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
+        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'RoleChoice', 'Outcome', 'SiteSwitch', 'RestrictedUsers', 'AppKeys', 'UserActions', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -258,7 +258,7 @@ final class AiPolicyTest {
         foreach ([['{"version":1}', 1], ['{"version":1,"grant":["manage_options"]}', 2], ['{"version":1,"tables":["*"]}', 2]] as [$json, $revision]) {
             expect_true(Roles::apply(Roles::ADMIN, 'test.json', $json, false, $revision) instanceof \WP_Error && Roles::definition(Roles::ADMIN) === $saved, 'AI stale, additive or invalid changes leave revisions intact');
         }
-        $_POST = ['operation' => 'restore', 'role' => Roles::ADMIN, 'revision' => 2, 'source' => 1];
+        $_POST = ['operation' => 'restore', 'role' => RoleChoice::code(Roles::ADMIN), 'revision' => 2, 'source' => 1];
         expect_true(Roles::handle()['revision'] === 3 && Roles::definition(Roles::ADMIN)['policy'] === $role['policy'], 'AI restore appends after command upload');
         TableGuard::load([Roles::ADMIN => ['policy' => $rules]]);
         $sql = 'DELETE FROM wp_private';
