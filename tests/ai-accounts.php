@@ -245,7 +245,7 @@ namespace {
     check($refusal(str_repeat('Aa1!', 64)) === '' && $refusal(str_repeat('Aa1!', 65)) !== '', 'AI password holds up to 256 characters');
     $list = AccountPassword::checklist('box');
     preg_match_all('/data-password-rule="(\w+)" data-ok="false"( hidden)?/', $list, $rows);
-    check($rows[1] === ['length', 'lower', 'upper', 'digit', 'symbol', 'edges', 'control'] && $rows[2] === ['', '', '', '', '', ' hidden', ' hidden'] && str_contains($list, 'data-password-for="box"'), 'AI password list prints every rule and hides the two that show only when broken');
+    check($rows[1] === ['length', 'lower', 'upper', 'digit', 'symbol', 'edges', 'control'] && $rows[2] === ['', '', '', '', '', ' hidden', ' hidden'] && str_contains($list, 'data-password-for="box"') && substr_count($list, '(missing)') === 5 && substr_count($list, '(remove it)') === 2, 'AI password list prints every rule and hides the two that show only when broken');
 
     // Asking about a change whose answer was lost.
     /** Ask what became of one numbered change. */

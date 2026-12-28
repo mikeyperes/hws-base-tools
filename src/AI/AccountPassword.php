@@ -30,8 +30,10 @@ final class AccountPassword {
         $html = '<ul class="hws-ai-password" id="' . esc_attr($input) . '-rules" aria-label="What the password needs" data-password-for="' . esc_attr($input)
             . '" data-password-rules="' . esc_attr($rules->json()) . '">';
         foreach ($rules->labels() as $id => $words) {
-            $html .= '<li data-password-rule="' . esc_attr($id) . '" data-ok="false"' . (in_array($id, $first, true) ? '' : ' hidden') . '>' . esc_html($words)
-                . '<span class="screen-reader-text"> <span data-password-when="ok" hidden>(done)</span><span data-password-when="open">(missing)</span></span></li>';
+            $needed = in_array($id, $first, true);
+            // The mark is only drawn, so a screen reader hears the state in words: something to add, or something to take out.
+            $html .= '<li data-password-rule="' . esc_attr($id) . '" data-ok="false"' . ($needed ? '' : ' hidden') . '>' . esc_html($words)
+                . '<span class="screen-reader-text"> <span data-password-when="ok" hidden>(done)</span><span data-password-when="open">(' . ($needed ? 'missing' : 'remove it') . ')</span></span></li>';
         }
         return $html . '</ul>';
     }

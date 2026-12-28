@@ -1,3 +1,7 @@
+# 13.81.1 - 2026-12-28
+
+- Tell screen readers to remove an outer space, tab or line break from a new password, instead of calling it missing.
+
 # 13.81.0 - 2026-12-28
 
 - Show what a new AI user's password needs in a list that ticks while it is typed, pasted, filled in by a password manager or generated: 16 to 256 characters, a small letter, a capital letter, a number and a symbol. A space at the start or end, a tab or a line break adds a row while it is there. The site checks the same rules on save.
