@@ -6,10 +6,10 @@ namespace HWS\BaseTools\AI;
 
 /** WordPress owns password hashing. The browser shows the original input once on success. */
 final class Accounts {
-    /** Validate before creation and report delivery failures separately from account creation. */
-    public static function create(string $slug, array $input): array {
-        if (!Roles::admin() || !current_user_can('create_users') || !isset(Roles::all()[$slug]) || !get_role($slug)) {
-            throw new \InvalidArgumentException('You cannot create a user on this role.');
+    /** Validate every field before a role is prepared or an account is created. */
+    public static function check(array $input): array {
+        if (!Roles::admin() || !current_user_can('create_users')) {
+            throw new \InvalidArgumentException('You are not allowed to create users.');
         }
         $login = trim((string) ($input['login'] ?? ''));
         $email = strtolower(trim((string) ($input['email'] ?? '')));
@@ -33,6 +33,15 @@ final class Accounts {
         }
         if ($mail && !is_email($recipient)) {
             throw new FieldError('recipient', 'Enter a complete email address, such as name@example.com.');
+        }
+        return compact('login', 'email', 'recipient', 'mail', 'password');
+    }
+
+    /** Create the checked account and report delivery failures separately from account creation. */
+    public static function create(string $slug, array $account): array {
+        ['login' => $login, 'email' => $email, 'recipient' => $recipient, 'mail' => $mail, 'password' => $password] = $account;
+        if (!isset(Roles::all()[$slug]) || !get_role($slug)) {
+            throw new \InvalidArgumentException('You cannot create a user on this role.');
         }
         $id = wp_insert_user(['user_login' => $login, 'user_email' => $email, 'role' => $slug, 'user_pass' => $password]);
         if (is_wp_error($id)) {

@@ -1,0 +1,344 @@
+<?php
+/**
+ * Run AI accounts and app keys through WordPress's own user, role, password and REST code, with everything kept in memory.
+ *
+ * Usage: php tests/ai-accounts.php <WordPress folder>. It reads WordPress's files only. It opens no database and no site.
+ */
+declare(strict_types=1);
+
+namespace {
+    use HWS\BaseTools\AI\{Access, AiModule, AppKeys, Handover, RestrictedUsers, Roles, SiteSwitch};
+
+    if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/wp-includes/version.php')) {
+        fwrite(STDERR, "Give the folder of a WordPress copy.\n");
+        exit(2);
+    }
+    error_reporting(E_ALL & ~E_DEPRECATED);
+    define('ABSPATH', rtrim($argv[1], '/') . '/');
+    foreach (['ARRAY_A' => 'ARRAY_A', 'ARRAY_N' => 'ARRAY_N', 'OBJECT' => 'OBJECT', 'WPINC' => 'wp-includes', 'DB_NAME' => 'memory', 'WP_CONTENT_DIR' => ABSPATH . 'wp-content', 'WP_PLUGIN_DIR' => ABSPATH . 'wp-content/plugins', 'WPMU_PLUGIN_DIR' => ABSPATH . 'wp-content/mu-plugins',
+        'WP_CONTENT_URL' => 'https://example.test/wp-content', 'WP_DEBUG' => false, 'WP_LANG_DIR' => '/nonexistent', 'COOKIEHASH' => 'x', 'MINUTE_IN_SECONDS' => 60, 'HOUR_IN_SECONDS' => 3600,
+        'DAY_IN_SECONDS' => 86400, 'WEEK_IN_SECONDS' => 604800, 'KB_IN_BYTES' => 1024, 'MB_IN_BYTES' => 1048576, 'AUTH_KEY' => 'a', 'AUTH_SALT' => 'b', 'SECURE_AUTH_KEY' => 'c',
+        'SECURE_AUTH_SALT' => 'd', 'LOGGED_IN_KEY' => 'e', 'LOGGED_IN_SALT' => 'f', 'NONCE_KEY' => 'g', 'NONCE_SALT' => 'h'] as $name => $value) {
+        define($name, $value);
+    }
+    $wp_plugin_paths = [];
+    $_SERVER += ['REMOTE_ADDR' => '192.0.2.1', 'HTTPS' => 'on', 'HTTP_HOST' => 'example.test', 'REQUEST_URI' => '/'];
+    $_SERVER['REQUEST_METHOD'] = 'POST';
+    foreach (['version', 'compat', 'compat-utf8', 'utf8', 'load', 'plugin', 'class-wp-error', 'class-wp-list-util', 'class-wp-token-map', 'functions', 'cache', 'class-wp-object-cache', 'formatting', 'pomo/entry', 'pomo/translations', 'l10n', 'class-wp-locale', 'class-wp-locale-switcher', 'option', 'meta',
+        'class-wp-role', 'class-wp-roles', 'class-wp-user', 'class-wp-user-query', 'class-wp-meta-query', 'capabilities', 'user', 'class-wp-session-tokens',
+        'class-wp-user-meta-session-tokens', 'class-wp-application-passwords', 'pluggable', 'link-template', 'general-template', 'http', 'kses', 'post', 'class-wp-post-type',
+        'class-wp-http-response', 'rest-api', 'rest-api/class-wp-rest-request', 'rest-api/class-wp-rest-response', 'rest-api/class-wp-rest-server'] as $file) {
+        if (is_file(ABSPATH . 'wp-includes/' . $file . '.php')) {
+            require_once ABSPATH . 'wp-includes/' . $file . '.php';
+        }
+    }
+
+    /** Answer the few reads WordPress makes, and accept every write, since its own cache then holds the value. */
+    final class MemoryDatabase {
+        public string $prefix = 'wp_';
+        public string $base_prefix = 'wp_';
+        public string $users = 'wp_users';
+        public string $usermeta = 'wp_usermeta';
+        public string $options = 'wp_options';
+        public string $posts = 'wp_posts';
+        public string $last_error = '';
+        /** Account number => stored row. */
+        public array $people = [];
+        /** Setting name => saved value. */
+        public array $settings = [];
+
+        /** One site, one prefix. */
+        public function get_blog_prefix($id = null): string { return $this->prefix; }
+        /** Keep values readable for get_row(). */
+        public function prepare(string $sql, ...$values): string { return vsprintf(str_replace('%i', '%s', $sql), is_array($values[0] ?? null) ? $values[0] : $values); }
+        /** Find an account by the one column WordPress asked for. */
+        public function get_row(string $sql): ?object {
+            if (preg_match('/WHERE (\w+) = (.+) LIMIT/', $sql, $match)) {
+                $name = trim($match[2], "'");
+                if ($match[1] === 'option_name') {
+                    return isset($this->settings[$name]) ? (object) ['option_value' => maybe_serialize($this->settings[$name])] : null;
+                }
+                foreach ($this->people as $row) {
+                    if ((string) ($row->{$match[1]} ?? '') === $name) {
+                        return clone $row;
+                    }
+                }
+            }
+            return null;
+        }
+        /** The site lock is always free here. */
+        public function get_var($sql = null): string { return '1'; }
+        /** Nothing else is stored outside the cache. */
+        public function get_results($sql = null): array { return []; }
+        /** Report one changed row for every kind of write. */
+        public function __call(string $name, array $values): mixed { return in_array($name, ['update', 'insert', 'delete', 'query'], true) ? 1 : ''; }
+    }
+
+    $failed = 0;
+    /** Count one plain statement about the behaviour. */
+    function check(bool $holds, string $statement): void {
+        global $failed;
+        $failed += $holds ? 0 : 1;
+        echo ($holds ? 'PASS ' : 'FAIL ') . $statement . "\n";
+    }
+
+    $wpdb = new MemoryDatabase();
+    $table_prefix = 'wp_';
+    $wp_rewrite = new class {
+        public string $index = 'index.php';
+        /** Addresses here have no index.php in them. */
+        public function using_index_permalinks(): bool { return false; }
+    };
+    wp_cache_init();
+    $wp_actions = ['plugins_loaded' => 1, 'init' => 1];
+    $caps = static fn(string ...$names) => array_fill_keys($names, true);
+    wp_cache_set('alloptions', ['wp_user_roles' => serialize([
+        'administrator' => ['name' => 'Administrator', 'capabilities' => $caps('read', 'manage_options', 'promote_users', 'create_users', 'edit_users', 'list_users', 'edit_posts', 'publish_posts', 'activate_plugins', 'update_core')],
+        'editor' => ['name' => 'Editor', 'capabilities' => $caps('read', 'edit_posts', 'edit_others_posts', 'publish_posts')],
+        'author' => ['name' => 'Author', 'capabilities' => $caps('read', 'edit_posts', 'publish_posts')],
+        'subscriber' => ['name' => 'Subscriber', 'capabilities' => $caps('read')],
+    ]), 'home' => 'https://example.test', 'siteurl' => 'https://example.test', 'blogname' => 'Example Site', 'admin_email' => 'owner@example.test',
+        'permalink_structure' => '/%postname%/', 'date_format' => 'Y-m-d', 'time_format' => 'H:i', 'gmt_offset' => 0, 'timezone_string' => '', 'blog_charset' => 'UTF-8'], 'options');
+    wp_cache_set('notoptions', [], 'options');
+    // User details live in this array. The filters are set again after the plugin's own, so a refusal by the plugin still counts.
+    $meta = [];
+    $store = static function () use (&$meta): void {
+        add_filter('get_user_metadata', static function ($value, $id, $key, $single) use (&$meta) {
+            if ($value !== null) {
+                return $value;
+            }
+            if ($key === '') {
+                return array_map(static fn($item) => [$item], $meta[$id] ?? []);
+            }
+            return isset($meta[$id][$key]) ? [$meta[$id][$key]] : ($single ? '' : []);
+        }, PHP_INT_MAX, 4);
+        foreach (['add_user_metadata', 'update_user_metadata'] as $hook) {
+            add_filter($hook, static function ($result, $id, $key, $value) use (&$meta) {
+                if ($result === null) {
+                    $meta[$id][$key] = $value;
+                    return true;
+                }
+                return $result;
+            }, PHP_INT_MAX, 4);
+        }
+        add_filter('delete_user_metadata', static function ($result, $id, $key) use (&$meta) {
+            if ($result === null) {
+                unset($meta[$id][$key]);
+                return true;
+            }
+            return $result;
+        }, PHP_INT_MAX, 3);
+    };
+    add_filter('users_pre_query', static function ($found, WP_User_Query $query) use (&$meta, $wpdb): array {
+        $rows = [];
+        foreach ($wpdb->people as $id => $person) {
+            $held = $meta[$id]['wp_capabilities'] ?? [];
+            if (in_array($id, array_map('intval', (array) $query->get('exclude')), true) || ($query->get('role') && empty($held[$query->get('role')]))
+                || ($query->get('meta_value') && !str_contains(serialize($held), $query->get('meta_value')))) {
+                continue;
+            }
+            $rows[] = $id;
+        }
+        return $rows;
+    }, 5, 2);
+    // Settings are kept as WordPress reports them, because the plugin reads them again past the cache on every save.
+    add_action('added_option', static function ($name, $value) use ($wpdb): void { $wpdb->settings[$name] = $value; }, 10, 2);
+    add_action('updated_option', static function ($name, $before, $value) use ($wpdb): void { $wpdb->settings[$name] = $value; }, 10, 3);
+    add_action('deleted_option', static function ($name) use ($wpdb): void { unset($wpdb->settings[$name]); });
+    add_filter('pre_wp_mail', '__return_true');
+    add_filter('wp_send_application_password_created_email', '__return_false');
+    foreach ([1 => ['owner', 'administrator'], 2 => ['second', 'administrator'], 3 => ['writer', 'editor'], 4 => ['shop', 'author']] as $id => [$login, $role]) {
+        $wpdb->people[$id] = (object) ['ID' => (string) $id, 'user_login' => $login, 'user_email' => $login . '@example.test', 'user_nicename' => $login, 'display_name' => ucfirst($login), 'user_pass' => '', 'user_status' => '0', 'user_url' => '', 'user_registered' => '', 'user_activation_key' => ''];
+        $meta[$id]['wp_capabilities'] = [$role => true];
+    }
+    $meta[4]['wp_capabilities']['custom_direct'] = true;
+
+    $root = dirname(__DIR__);
+    spl_autoload_register(static function (string $class) use ($root): void {
+        foreach (['HWS\\BaseTools\\' => '/src/', 'Hexa\\PluginCore\\' => '/lib/hexa-wordpress-plugin-core/src/'] as $prefix => $folder) {
+            if (str_starts_with($class, $prefix) && is_file($file = $root . $folder . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php')) {
+                require $file;
+            }
+        }
+    });
+    add_filter('authenticate', 'wp_authenticate_application_password', 20, 3);
+    add_filter('determine_current_user', 'wp_validate_application_password', 20);
+    add_filter('rest_authentication_errors', 'rest_application_password_check_errors', 90);
+    add_filter('rest_authentication_errors', 'rest_cookie_check_errors', 100);
+    add_action('application_password_failed_authentication', 'rest_application_password_collect_status');
+    add_action('application_password_did_authenticate', 'rest_application_password_collect_status', 10, 2);
+
+    /** Send one change as the browser would, as the given account. */
+    function change(int $actor, array $fields): mixed {
+        wp_set_current_user($actor);
+        $_POST = array_map('strval', $fields);
+        try {
+            $result = Roles::handle();
+        } catch (\Hexa\PluginCore\WpAdminAjax\AjaxFailure $refusal) {
+            $result = new WP_Error('invalid', $refusal->getMessage());
+        }
+        echo is_wp_error($result) ? '     refused: ' . $result->get_error_message() . "\n" : '';
+        return $result;
+    }
+
+    /** Send one data request signed in with a username and key, and return what the REST server decides. */
+    function request(string $name, string $key, string $route, string $method = 'GET'): mixed {
+        global $current_user, $wp_rest_application_password_status, $wp_rest_auth_cookie;
+        $current_user = $wp_rest_application_password_status = $wp_rest_auth_cookie = null;
+        [$_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']] = [$name, $key];
+        wp_get_current_user();
+        $allowed = rest_get_server()->check_authentication();
+        $answer = is_wp_error($allowed) ? $allowed : rest_get_server()->dispatch(new WP_REST_Request($method, $route));
+        unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
+        return is_wp_error($answer) ? $answer->get_error_code() : ($answer->is_error() ? $answer->as_error()->get_error_code() : $answer->get_data());
+    }
+
+    /** Give the current version of a role, as the page would. */
+    function version(string $slug): int {
+        wp_set_current_user(1);
+        return count(Roles::all()[$slug]['history'] ?? []);
+    }
+
+    $store();
+    wp_set_current_user(1);
+    // The switch: off on a new site, with nothing stored.
+    check(!SiteSwitch::on() && !Roles::all(), 'AI switch is off on a site without AI roles');
+    $refused = change(1, ['operation' => 'create', 'name' => 'Early', 'base' => 'editor']);
+    check(is_wp_error($refused) && str_contains($refused->get_error_message(), 'AI access is off') && !Roles::all(), 'AI changes are refused while AI access is off');
+    $result = change(1, ['operation' => 'switch', 'enabled' => '1']);
+    check($result['on'] && SiteSwitch::on() && array_keys(Roles::all()) === [Roles::ADMIN], 'AI switch on makes the ready AI Administrator role');
+    array_map('remove_all_filters', ['get_user_metadata', 'add_user_metadata', 'update_user_metadata', 'delete_user_metadata']);
+    AiModule::boot();
+    (new AiModule())->register();
+    $store();
+    check(is_wp_error(change(3, ['operation' => 'switch'])) && SiteSwitch::on(), 'AI switch refuses anyone but an administrator');
+
+    // Restricting an account that already exists.
+    foreach (['owner' => 'cannot restrict your own', 'nobody' => 'No user on this site'] as $name => $words) {
+        $refused = change(1, ['operation' => 'restrict', 'account' => $name, 'role' => 'base:editor']);
+        check(is_wp_error($refused) && str_contains($refused->get_error_message(), $words) && !isset(Roles::all()['hws_ai_editor']), 'AI restrict refuses ' . $name . ' and prepares no role');
+    }
+    $meta[2]['wp_capabilities'] = ['editor' => true];
+    clean_user_cache(2);
+    wp_set_current_user(1);
+    $last = (new ReflectionMethod(RestrictedUsers::class, 'refusal'));
+    $GLOBALS['current_user'] = new WP_User(2);
+    check($last->invoke(null, new WP_User(1)) === 'This is the last administrator of the site.', 'AI restrict refuses the last administrator');
+    $meta[2]['wp_capabilities'] = ['administrator' => true];
+    clean_user_cache(2);
+    $old = WP_Application_Passwords::create_new_application_password(3, ['name' => 'Before'])[0];
+    $result = change(1, ['operation' => 'restrict', 'account' => 'writer@example.test', 'role' => 'base:editor']);
+    check(!is_wp_error($result) && $meta[3]['wp_capabilities'] === ['hws_ai_editor' => true] && Roles::all()['hws_ai_editor']['base'] === 'editor', 'AI restrict moves an existing user to a typical role');
+    check(user_can(3, 'edit_others_posts') && !user_can(3, 'manage_options') && !user_can(3, 'edit_user', 1), 'AI typical role holds the ordinary role and nothing more');
+    change(1, ['operation' => 'restrict', 'account' => 'shop', 'role' => 'base:author']);
+    check($meta[4]['wp_capabilities'] === ['hws_ai_author' => true] && count(RestrictedUsers::all()) === 2, 'AI restrict sets direct abilities aside and lists every restricted user');
+    change(1, ['operation' => 'restrict', 'account' => 'second', 'role' => Roles::ADMIN, 'revision' => 1]);
+    check(Access::assigned(new WP_User(2)) === [Roles::ADMIN] && !user_can(2, 'update_core') && user_can(2, 'manage_options'), 'AI restrict limits another administrator');
+    check(is_wp_error(change(2, ['operation' => 'release', 'user' => 2])) && Access::assigned(new WP_User(2)), 'AI account cannot lift its own restriction');
+    $refused = change(1, ['operation' => 'move', 'user' => 3, 'role' => 'hws_ai_author', 'revision' => 9]);
+    check(is_wp_error($refused) && Access::assigned(new WP_User(3)) === ['hws_ai_editor'], 'AI role change refuses an outdated page');
+
+    // App keys.
+    $result = change(1, ['operation' => 'key', 'user' => 3]);
+    preg_match('/^App key: (\S+)$/m', $result['handover'], $found);
+    $key = $found[1] ?? '';
+    check(strlen($key) === 24 && !str_contains(serialize([$meta, Roles::logger()->all()]), $key), 'AI key is returned once and stored nowhere readable');
+    check(str_contains($result['handover'], 'Username: writer') && str_contains($result['handover'], '- Plugins and themes: install') && !str_contains($result['handover'], Handover::PASSWORD), 'AI message names the account and its real limits');
+    check(!wp_is_application_passwords_available_for_user(new WP_User(3)), 'AI key check stays closed outside a data request');
+    $_SERVER['PHP_AUTH_USER'] = 'writer';
+    $_SERVER['PHP_AUTH_PW'] = $key;
+    $GLOBALS['current_user'] = null;
+    check(!wp_validate_application_password(false), 'AI key does not sign in an ordinary page');
+    unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
+    define('REST_REQUEST', true);
+    $answer = static fn() => ['user' => get_current_user_id()];
+    add_action('rest_api_init', static function () use ($answer): void {
+        foreach (['/test/v1/open' => 'test/v1', '/wp/v2/users/3/application-passwords' => 'wp/v2', '/code-snippets/v1/snippets' => 'code-snippets/v1', '/hidden/v1/list' => 'hidden/v1'] as $route => $space) {
+            register_rest_route($space, substr($route, strlen($space) + 1), ['methods' => 'GET, POST, DELETE', 'callback' => $answer, 'permission_callback' => '__return_true']);
+        }
+    });
+    check(request('writer', $key, '/test/v1/open') === ['user' => 3], 'AI key request is identified as its own account');
+    check(request('writer', 'wrong' . $key, '/test/v1/open') === 'incorrect_password', 'AI key request with a wrong key is refused');
+    check(request('writer', $old, '/test/v1/open') === 'ai_key_refused', 'AI account cannot use a password it had before');
+    foreach (['GET', 'POST', 'DELETE'] as $method) {
+        check(request('writer', $key, '/wp/v2/users/3/application-passwords', $method) === 'ai_forbidden', 'AI key request cannot manage keys: ' . $method);
+    }
+    check(request('writer', $key, '/code-snippets/v1/snippets') === 'ai_forbidden', 'AI key request meets the always-blocked list');
+    $file = '{"version":1,"rest":["/hidden/v1"],"post_ids":[77]}';
+    define('WP_CLI', true);
+    wp_set_current_user(1);
+    check(!is_wp_error(Roles::apply('hws_ai_editor', 'rules.json', $file, false, null)), 'AI rules file is saved for the role');
+    check(request('writer', $key, '/hidden/v1/list') === 'ai_forbidden' && request('writer', $key, '/test/v1/open') === ['user' => 3], 'AI key request follows the rules file');
+    $_REQUEST['post'] = '77';
+    check(request('writer', $key, '/test/v1/open') === 'ai_forbidden', 'AI key request cannot name a hidden item');
+    unset($_REQUEST['post']);
+    wp_set_current_user(1);
+    $words = Handover::text(new WP_User(3), 'KEY');
+    check(str_contains($words, 'Hidden items: 1 chosen') && str_contains($words, '/hidden/v1') && !str_contains($words, '77'), 'AI message follows the file without naming hidden items');
+    wp_set_current_user(3);
+    $wp_rest_application_password_status = null;
+    check(is_wp_error(apply_filters('rest_authentication_errors', null)), 'AI session without the browser token is still refused');
+    check(is_wp_error(WP_Application_Passwords::create_new_application_password(3, ['name' => 'Own'])), 'AI account cannot make a key for itself');
+    check(update_user_meta(3, 'wp_capabilities', ['administrator' => true]) === false && $meta[3]['wp_capabilities'] === ['hws_ai_editor' => true], 'AI account cannot change its own role');
+    check(update_option(RestrictedUsers::OPTION, []) === false && update_option(SiteSwitch::OPTION, '0') === false && get_option(RestrictedUsers::OPTION) === '', 'AI account cannot read or change the records and the switch');
+
+    // The switch, with restricted accounts and a working key.
+    wp_set_current_user(1);
+    $before = [Roles::all(), $meta[3]['wp_capabilities'], AppKeys::all(3)[0]['uuid']];
+    change(1, ['operation' => 'switch']);
+    check(!SiteSwitch::on() && !user_can(3, 'read') && is_wp_error(Access::authenticate(new WP_User(3))), 'AI switch off removes every ability and refuses sign-in');
+    check(!is_array(request('writer', $key, '/test/v1/open')), 'AI switch off stops app keys');
+    wp_set_current_user(1);
+    foreach ([true, false] as $dry) {
+        $refused = Roles::apply('hws_ai_editor', 'rules.json', $file, $dry, null);
+        check(is_wp_error($refused) && str_contains($refused->get_error_message(), 'AI access is off'), 'AI server command refuses a rules file while off' . ($dry ? ', dry run too' : ''));
+    }
+    change(1, ['operation' => 'switch', 'enabled' => '1']);
+    check($before === [Roles::all(), $meta[3]['wp_capabilities'], AppKeys::all(3)[0]['uuid']] && user_can(3, 'edit_others_posts'), 'AI switch on restores roles, users and keys as they were');
+    check(request('writer', $key, '/test/v1/open') === ['user' => 3], 'AI switch on brings the app key back');
+
+    // Leaving the restriction.
+    change(1, ['operation' => 'move', 'user' => 3, 'role' => 'hws_ai_author', 'revision' => version('hws_ai_author')]);
+    check(Access::assigned(new WP_User(3)) === ['hws_ai_author'] && count(AppKeys::all(3)) === 1, 'AI role change keeps the key under the new limits');
+    $meta[3]['session_tokens'] = ['x' => ['expiration' => time() + 999]];
+    change(1, ['operation' => 'release', 'user' => 3]);
+    check($meta[3]['wp_capabilities'] === ['editor' => true] && !AppKeys::all(3) && empty($meta[3]['session_tokens']), 'AI release gives the earlier role back, deletes the keys and ends the sessions');
+    check(count(WP_Application_Passwords::get_user_application_passwords(3)) === 1, 'AI release leaves a password the person made before');
+    check(!is_array(request('writer', $key, '/test/v1/open')), 'AI release stops the old key');
+    change(1, ['operation' => 'release', 'user' => 4]);
+    check($meta[4]['wp_capabilities'] == ['author' => true, 'custom_direct' => true], 'AI release gives direct abilities back');
+    change(1, ['operation' => 'restrict', 'account' => 'shop', 'role' => 'hws_ai_author', 'revision' => version('hws_ai_author')]);
+    $result = change(1, ['operation' => 'key', 'user' => 4]);
+    $items = WP_Application_Passwords::get_user_application_passwords(4);
+    (new WP_User(4))->set_role('author');
+    check(!AppKeys::all(4) && !isset(get_option(RestrictedUsers::OPTION)[4]), 'AI keys and record go when the role is changed elsewhere in WordPress');
+    $error = new WP_Error();
+    AppKeys::check($error, new WP_User(4), $items[0]);
+    check($error->has_errors(), 'AI key is refused for an account without an AI role');
+    $result = change(1, ['operation' => 'release', 'user' => 2]);
+    check($meta[2]['wp_capabilities'] === ['administrator' => true] && user_can(2, 'update_core'), 'AI release gives an administrator back');
+
+    // An account made here, and a site that updates with AI roles already present.
+    $meta[5]['wp_capabilities'] = ['hws_ai_author' => true];
+    $wpdb->people[5] = (object) (['ID' => '5', 'user_login' => 'robot', 'user_email' => 'robot@example.test'] + (array) $wpdb->people[4]);
+    check(is_wp_error(change(1, ['operation' => 'release', 'user' => 5])) && Access::assigned(new WP_User(5)), 'AI release asks for a role when none is on record');
+    change(1, ['operation' => 'release', 'user' => 5, 'base' => 'subscriber']);
+    check($meta[5]['wp_capabilities'] === ['subscriber' => true], 'AI release uses the chosen role');
+    wp_set_current_user(1);
+    unset($wpdb->settings[SiteSwitch::OPTION]);
+    wp_cache_delete(SiteSwitch::OPTION, 'options');
+    check(SiteSwitch::on() && get_option(SiteSwitch::OPTION, 'none') === 'none', 'AI switch counts as on for a site that already has AI roles, without saving anything');
+
+    // A site where Wordfence blocks application passwords.
+    eval('class wfConfig { public static function get($name) { return $name === "loginSec_disableApplicationPasswords"; } }');
+    add_filter('wp_is_application_passwords_available', '__return_false');
+    change(1, ['operation' => 'restrict', 'account' => 'shop', 'role' => 'hws_ai_author', 'revision' => version('hws_ai_author')]);
+    $refused = change(1, ['operation' => 'key', 'user' => 4]);
+    check(is_wp_error($refused) && str_starts_with($refused->get_error_message(), 'Wordfence') && !AppKeys::all(4), 'AI key is not made where Wordfence blocks app keys, and the reason is given');
+    $events = array_column(array_map(static fn($entry) => $entry->to_array(), Roles::logger()->all()), 'message');
+    foreach (['AI access switched on', 'AI access switched off', 'AI user restricted', 'AI user role changed', 'AI restriction removed', 'AI app key created', 'AI app key deleted'] as $event) {
+        check(in_array($event, $events, true), 'AI activity records: ' . $event);
+    }
+    echo $failed ? "$failed failed.\n" : "All AI account checks passed.\n";
+    exit($failed ? 1 : 0);
+}

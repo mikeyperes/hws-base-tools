@@ -15,7 +15,7 @@ final class ActivityView {
     public static function html(): string {
         $entries = array_reverse(Roles::logger()->all());
         if (!$entries) {
-            return '<p>Nothing yet. Role changes, new users and emailed sign-in details will be listed here.</p>';
+            return '<p>Nothing yet. Switching AI access, role changes, restricted users, app keys and emailed sign-in details will be listed here.</p>';
         }
         $html = self::rows(array_slice($entries, 0, self::VISIBLE));
         $older = array_slice($entries, self::VISIBLE);
@@ -39,6 +39,14 @@ final class ActivityView {
         $who = $entry->actor ?: 'Someone';
         $role = '“' . ($data['role'] ?? '') . '”';
         return match ($entry->message) {
+            'AI access switched on' => "$who switched AI access on",
+            'AI access switched off' => "$who switched AI access off",
+            'AI user restricted' => "$who restricted the user " . self::account((int) ($data['id'] ?? 0)) . " with the role $role",
+            'AI user role changed' => "$who changed the user " . self::account((int) ($data['id'] ?? 0)) . " to the role $role",
+            'AI restriction removed' => "$who removed the restriction from " . self::account((int) ($data['id'] ?? 0)) . " and gave back the role $role",
+            'AI app key created' => "$who created an app key for " . self::account((int) ($data['id'] ?? 0)),
+            'AI app key deleted' => "$who deleted an app key of " . self::account((int) ($data['id'] ?? 0)),
+            'AI app keys could not be deleted' => 'The app keys of ' . self::account((int) ($data['id'] ?? 0)) . ' could not be deleted when it left its AI role. They no longer work',
             'AI role created' => "$who created the role $role",
             'AI role changed' => "$who changed the role $role",
             'AI role deleted' => "$who deleted the role $role",

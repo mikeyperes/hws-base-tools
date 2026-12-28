@@ -15,13 +15,13 @@ Shared WordPress site configuration, administration, and operational tooling for
 
 ### AI roles, restrictions and accounts
 
-- **Does** — Administrators manage dedicated AI roles, replace or restore their restriction files and create users. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
-- **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI roles and users. Restrictions start when you create a role. WordPress stores the definitions in `hws_base_tools_ai_roles`. Only accounts assigned an AI role are affected.
+- **Does** — Administrators switch AI access on or off, create AI users, restrict existing users, give them app keys and manage AI roles with their restriction files. The activity panel records the last 250 events with the actor, time and relevant identifiers. The mail event records the destination only.
+- **Switch** — Settings → Hexa Web Systems - Website Base Tool → AI → AI access on this site (`hws_base_tools_ai_enabled`, `1` or `0`). A site that never saved it counts as on when it has AI roles. Definitions are in `hws_base_tools_ai_roles` and earlier roles of restricted users in `hws_base_tools_ai_users`. Only accounts assigned an AI role are affected.
 - **Use** — [Download the HIPAA example](docs/ai-hipaa.json). This is a starting point, not a compliance guarantee.
 - **Style** — `assets/admin/ai.css`, scoped to `#hws-ai`, adds spacing, focus and the role row to Hexa WP Core's cards, folds, fields, notices and buttons.
-- **Code** — [AI module](src/AI/AiModule.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
+- **Code** — [AI module](src/AI/AiModule.php), [on/off switch](src/AI/SiteSwitch.php), [restricted users](src/AI/RestrictedUsers.php), [app keys](src/AI/AppKeys.php), [message for the assistant](src/AI/Handover.php), [permanent limits](src/AI/Access.php), [policy validator](src/AI/Policy.php), [tab](src/AI/AiTab.php), [role row](src/AI/RoleView.php), [plain wording](src/AI/Abilities.php) and [asset rules](docs/asset-loading.md).
 
-The tab is one column: what an AI role is and three steps, the roles, the two forms, the permanent limits, the instructions and the activity. A role row shows its name, starting role, number of users and file. Opening it shows what the role can and cannot do in plain words, the file with who uploaded it and when, exact ability names, editing, earlier versions with restore, and deletion.
+The tab is one column. While AI access is off it shows the toggle and one line. While it is on, the steps, the restricted users, the two user forms, the roles, the role form, the permanent limits, the instructions and the activity follow. A role row shows its name, starting role, number of users and file. Opening it shows what the role can and cannot do in plain words, the file with who uploaded it and when, exact ability names, editing, earlier versions with restore, and deletion.
 
 #### Permanent limits
 
@@ -41,13 +41,34 @@ These apply to every AI account, with or without a file. A file cannot lift them
 
 An AI account can still set up two-factor sign-in for itself (`wf2fa_activate_2fa_self`). `wf2fa_activate_2fa_others` and `wfls_manage_passkey_others` are never available. Other settings follow the role and its file, including the site's general two-factor settings (`wf2fa_manage_settings`), which a file can deny.
 
-#### Enable AI access
+#### Switch AI access on and off
 
-Select **Enable AI access** once to create **AI Administrator** (`hws_ai_administrator`). This dedicated role follows the enabled capabilities of this site's Administrator, including future changes, minus the permanent limits and its file. Its base is fixed and its file must have no grants. Enabling again preserves its policy and history. Installation alone creates no roles or accounts. The AI user creation form assigns only the selected AI role. Additional active assignments lock an AI Administrator account. Existing custom roles retain their bases and version 1 grants.
+The toggle saves at once. Switching off asks first when restricted users exist. While off, every AI account is locked: no sign-in, no app key and no abilities, including open sessions. Roles, files, versions, users, keys and activity stay, and switching on restores them. Every change is refused while off, including `wp hws ai apply` with or without `--dry-run`. `wp hws ai read` and `wp hws ai report` keep working. Each switch is recorded.
+
+Switching on creates **AI Administrator** (`hws_ai_administrator`) when it is missing. This dedicated role follows the enabled capabilities of this site's Administrator, including future changes, minus the permanent limits and its file. Its base is fixed and its file must have no grants. Switching on again preserves its policy and history. Installation alone creates no roles or accounts. The AI user creation form assigns only the selected AI role. Additional active assignments lock an AI Administrator account. Existing custom roles retain their bases and version 1 grants.
+
+#### Typical roles
+
+Every role choice offers the site's ordinary WordPress roles first. Choosing one, such as Editor, needs no file. It creates the matching AI role on first use (`hws_ai_editor`, named “AI Editor”), which follows that role's enabled capabilities minus the permanent limits. Later it can take a restriction file like any other AI role.
+
+#### Restrict an existing user
+
+Type a username or email address and choose what the user may do. The account keeps only the AI role. Its earlier roles and direct abilities are kept in `hws_base_tools_ai_users`, which no AI account can read or change. The limits apply at once, including to open sessions. The acting administrator, the last administrator and network administrators are refused, checked inside the site's save lock.
+
+**Restricted users** lists every account with an AI role, its file and its app keys. An administrator can change its role, create or delete app keys, and remove the restriction. Removing it deletes the app keys made here, ends every session and then returns the earlier roles and abilities. With none on record the form asks for a role. Changing the role on another WordPress screen also deletes the keys and the record.
+
+#### App keys
+
+An app key is a WordPress application password marked with the AI section's own identifier. WordPress stores a scrambled copy, so the key is shown once, inside a message to copy to the assistant: the site address, username, key, how to connect, and what the role in force can and cannot do. Hidden items are counted, never named. WordPress emails the user that a key was made, without the key.
+
+- A key signs in REST requests only. It never works on the sign-in page, on ordinary pages or for XML-RPC.
+- The role, its file, the permanent limits and the restricted plugins apply exactly as in a session. The early checks run again once WordPress has confirmed the key. A browser session without its REST nonce is still refused.
+- AI accounts cannot create, list or delete keys. Application passwords a user had before are refused while it is restricted, and a key made here is refused for an account without an AI role.
+- Where Wordfence, another plugin or a missing https address blocks application passwords, the section says so and makes no key. `AppKeys::blocked()` is the one place that decides it.
 
 #### How to create an AI role
 
-Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional JSON file. The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role and read what it can and cannot do, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
+Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional JSON file. The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role and read what it can and cannot do, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Give its users another role or remove their restriction before deleting a role. Deleting it removes its history.
 
 Review the installed tools listed under “What no AI role can ever do” before assigning a role. The list includes inactive plugins. All AI accounts are blocked from their screens, actions, REST routes and dedicated permissions. A file cannot make an exception. Trusted developers can extend the list with hws_base_tools_ai_restricted_plugins. Review unlisted tools separately. Only allow plugin activation when appropriate, since disabling a security plugin can remove its protections.
 
@@ -103,7 +124,7 @@ done < sites.tsv
 
 #### How to create an AI user
 
-Select a saved AI role, enter a unique username and account email, then generate a password or supply 16–256 bytes without control characters or surrounding spaces. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Copy the password after success before dismissing it or leaving. If delivery fails the account still exists. Use WordPress password reset if needed.
+Choose a typical role or an AI role, enter a unique username and account email, then generate a password or supply 16–256 bytes without control characters or surrounding spaces. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Leave the app key switched on to get the first key with the account. Copy the message after success before dismissing it or leaving. Without a key, the message covers signing in through a web browser. If delivery fails the account still exists. Use WordPress password reset if needed.
 
 #### Complete version 1 example
 

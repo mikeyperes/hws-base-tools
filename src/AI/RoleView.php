@@ -62,9 +62,9 @@ final class RoleView {
     }
 
     /** Say who uploaded the file, when, and what it takes away. */
-    private static function file(array $revision): string {
+    public static function file(array $revision): string {
         if (!$revision['uploaded']) {
-            return '<p>No file. The role keeps what its starting role can do, except the permanent limits.</p>';
+            return '<p>No file. It can do what its starting role can do, except the permanent limits.</p>';
         }
         $html = '<p><strong>' . esc_html($revision['file']) . '</strong><br>Uploaded by ' . esc_html($revision['uploader']) . '<br>' . self::time((int) $revision['uploaded']) . '</p>';
         $rows = Abilities::rules($revision['policy']);
@@ -104,7 +104,7 @@ final class RoleView {
             . '<p class="hpc-small">The example hides patient records, forms and personal details. It is a starting point, not a compliance guarantee.</p></div>' : '';
         return FormView::open($prefix, $slug === '' ? 'Create an AI role' : 'Edit ' . $role['name'])
             . FormView::field($prefix, 'name', 'Role name', FormView::input('text', $role['name'] ?? '', 'required maxlength="80"'), 'For example: Content assistant.')
-            . FormView::field($prefix, 'base', 'Starting role', FormView::select($bases, $role['base'] ?? 'editor'), 'The AI begins with what this WordPress role can do. Permanent limits always apply.')
+            . FormView::field($prefix, 'base', 'Starting role', FormView::select($bases, $role['base'] ?? 'editor'), 'The AI begins with everything this WordPress role can do. Permanent limits always apply.')
             . FormView::field($prefix, 'policy', 'Restriction file (optional)', FormView::input('file', '', 'accept=".json,application/json"'),
                 $slug === '' ? 'A small .json file that takes abilities away. Without one, only the permanent limits apply.' : 'Choose a new file to replace the current one. Leave this empty to keep the current file.', $example)
             . FormView::close($slug === '' ? 'create' : 'edit', $slug === '' ? 'Create role' : 'Save role', $slug === '' ? 'Creating…' : 'Saving…', $slug, count($role['history'] ?? []));
@@ -132,7 +132,7 @@ final class RoleView {
     private static function remove(string $slug, array $role, int $number, int $users): string {
         if ($users) {
             return '<p>' . esc_html(sprintf(_n('%d user still has this role.', '%d users still have this role.', $users, 'hws-base-tools'), $users))
-                . ' Give them another role or delete them first, then come back.</p><p><a class="hpc-button secondary" href="' . esc_url(add_query_arg('role', $slug, admin_url('users.php'))) . '">Open these users</a></p>';
+                . ' Give them another role or remove their restriction first, then come back.</p><p><a class="hpc-button secondary" href="#hws-ai-users">Open the restricted users</a></p>';
         }
         return FormView::open('hws-ai-delete-' . $slug, 'Delete ' . $role['name']) . '<p>This removes the role, its file and every earlier version. It cannot be undone.</p>'
             . FormView::close('delete', 'Delete role', 'Deleting…', $slug, $number, 'hpc-button danger');

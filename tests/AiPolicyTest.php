@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, Roles, SiteReport, TableGuard, Commands};
+use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, Roles, SiteReport, SiteSwitch, TableGuard, Commands};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
+        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'SiteSwitch', 'RestrictedUsers', 'AppKeys', 'UserActions', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -190,6 +190,8 @@ final class AiPolicyTest {
         $error = new class {
             /** Retain the same error constructor shape as WordPress. */
             public function __construct(public string $code = '', public string $message = '') {}
+            /** Give the message a command prints. */
+            public function get_error_message(): string { return $this->message; }
         };
         class_alias(get_class($error), 'WP_Error');
         $console = new class {
@@ -216,11 +218,12 @@ final class AiPolicyTest {
         RestrictedPlugins::menuCapabilities([['unrelated_alias', 'view_invoices'], ['unrelated_alias', 'manage_options']]);
         expect_true(Access::denied('view_invoices', $owned) && !Access::denied('manage_options', $owned), 'AI menu ownership recognizes a dedicated permission');
         $_SERVER['REQUEST_METHOD'] = 'POST';
-        $_POST = ['operation' => 'enable'];
+        expect_true(!SiteSwitch::on(), 'AI access starts off on a site without AI roles');
+        $_POST = ['operation' => 'switch', 'enabled' => '1'];
         $created = Roles::handle();
         $again = Roles::handle();
         $role = Roles::definition(Roles::ADMIN);
-        expect_true($created['role'] === Roles::ADMIN && $again['role'] === Roles::ADMIN && count(Roles::all()) === 1 && count($role['history']) === 1, 'AI enable is idempotent');
+        expect_true($created['on'] && $again['on'] && SiteSwitch::on() && array_keys(Roles::all()) === [Roles::ADMIN] && count($role['history']) === 1, 'AI switch on is idempotent and makes one ready role');
         expect_true(Access::effective($role) === ['manage_options'], 'AI Administrator inherits allowed capabilities only');
         $command = new Commands();
         $command->report([], ['page' => 2]);
@@ -229,13 +232,29 @@ final class AiPolicyTest {
             'AI report boots admin plugins in one separate WP-CLI invocation with the selected page');
         $args = [Roles::ADMIN, $root . '/docs/ai-hipaa.json'];
         $command->apply($args, ['dry-run' => true, 'revision' => 1]);
-        expect_true(json_decode(\WP_CLI::$line, true)['dry_run'] && count(Roles::logger()->all()) === 1 && Roles::definition(Roles::ADMIN) === $role, 'AI server dry run writes no policy, history or events');
+        expect_true(json_decode(\WP_CLI::$line, true)['dry_run'] && count(Roles::logger()->all()) === 2 && Roles::definition(Roles::ADMIN) === $role, 'AI server dry run writes no policy, history or events');
         $command->apply($args, ['revision' => 1]);
         $command->read([Roles::ADMIN], []);
         $saved = Roles::definition(Roles::ADMIN);
         expect_true(Policy::parse(\WP_CLI::$line) === $saved['policy'] && count($saved['history']) === 2 && $saved['history'][1]['file'] === 'ai-hipaa.json', 'AI server apply and read round-trip the actual example');
         $events = Roles::logger()->all();
-        expect_true(count($events) === 3 && $events[2]->message === 'AI restriction file uploaded' && $events[2]->actor === 'test_admin', 'AI server changes use Core activity history');
+        expect_true(count($events) === 4 && $events[1]->message === 'AI access switched on' && $events[3]->message === 'AI restriction file uploaded' && $events[3]->actor === 'test_admin', 'AI server changes use Core activity history');
+        $_POST = ['operation' => 'switch'];
+        Roles::handle();
+        foreach ([['dry-run' => true], []] as $options) {
+            $refusal = '';
+            try {
+                $command->apply($args, $options);
+            } catch (\RuntimeException $stopped) {
+                $refusal = $stopped->getMessage();
+            }
+            expect_true(!SiteSwitch::on() && str_starts_with($refusal, 'AI access is off') && Roles::definition(Roles::ADMIN) === $saved, 'AI server apply is refused while AI access is off');
+        }
+        $command->read([Roles::ADMIN], []);
+        expect_true(Policy::parse(\WP_CLI::$line) === $saved['policy'], 'AI server read keeps working while AI access is off');
+        $_POST = ['operation' => 'switch', 'enabled' => '1'];
+        Roles::handle();
+        expect_true(SiteSwitch::on() && Roles::definition(Roles::ADMIN) === $saved, 'AI switch keeps roles and versions');
         foreach ([['{"version":1}', 1], ['{"version":1,"grant":["manage_options"]}', 2], ['{"version":1,"tables":["*"]}', 2]] as [$json, $revision]) {
             expect_true(Roles::apply(Roles::ADMIN, 'test.json', $json, false, $revision) instanceof \WP_Error && Roles::definition(Roles::ADMIN) === $saved, 'AI stale, additive or invalid changes leave revisions intact');
         }

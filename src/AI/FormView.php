@@ -30,12 +30,44 @@ final class FormView {
 
     /** Render one choice list. Each option is value => [label, optional data-revision]. */
     public static function select(array $options, string $chosen = ''): string {
-        $html = '<select {attrs} required>';
+        return '<select {attrs} required>' . self::options($options, $chosen) . '</select>';
+    }
+
+    /** Offer the ordinary WordPress roles first, then the AI roles this site already has. */
+    public static function roles(array $roles, string $chosen = ''): string {
+        $bases = Roles::bases();
+        $typical = $own = [];
+        foreach ($bases as $base => $label) {
+            if (!isset($roles[Roles::PREFIX . $base])) {
+                $typical[Roles::TYPICAL . $base] = [$label, 0];
+            }
+        }
+        foreach ($roles as $slug => $role) {
+            $file = end($role['history'])['uploaded'] ? 'with a restriction file' : 'no restriction file';
+            $own[$slug] = [$role['name'] . ' (starts from ' . ($bases[$role['base']] ?? 'a missing role') . ', ' . $file . ')', count($role['history'])];
+        }
+        if ($chosen === '') {
+            // Start on a modest role, so nobody hands out administrator powers by not choosing.
+            $chosen = isset($roles[Roles::PREFIX . 'editor']) ? Roles::PREFIX . 'editor' : Roles::TYPICAL . 'editor';
+        }
+        return '<select {attrs} required>'
+            . ($typical ? '<optgroup label="Typical WordPress roles, no file needed">' . self::options($typical, $chosen) . '</optgroup>' : '')
+            . ($own ? '<optgroup label="AI roles on this site">' . self::options($own, $chosen) . '</optgroup>' : '') . '</select>';
+    }
+
+    /** Render the choices. A version number lets the save notice that a role changed in the meantime. */
+    private static function options(array $options, string $chosen): string {
+        $html = '';
         foreach ($options as $value => [$label, $revision]) {
             $html .= '<option value="' . esc_attr((string) $value) . '"' . ($revision ? ' data-revision="' . (int) $revision . '"' : '')
                 . selected($chosen, (string) $value, false) . '>' . esc_html($label) . '</option>';
         }
-        return $html . '</select>';
+        return $html;
+    }
+
+    /** Name the account a form changes. */
+    public static function account(int $id): string {
+        return '<input type="hidden" name="user" value="' . $id . '">';
     }
 
     /** Close a form with its action, the version it was opened on and a place for the result. */

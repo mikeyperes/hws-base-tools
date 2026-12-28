@@ -86,12 +86,8 @@ final class Requests {
         if (!empty($role['locked']) || (is_multisite() && is_super_admin()) || (defined('XMLRPC_REQUEST') && XMLRPC_REQUEST && Access::noExport($policy))) {
             self::refuse();
         }
-        foreach (['post', 'post_ID', 'post_id', 'attachment_id', 'page_id', 'p', 'id', 'post_IDs'] as $key) {
-            foreach ((array) ($_REQUEST[$key] ?? []) as $id) {
-                if (!is_scalar($id) || (is_numeric($id) && Content::hidden(absint($id), $policy))) {
-                    self::refuse();
-                }
-            }
+        if (self::namesHidden($policy)) {
+            self::refuse();
         }
         if (!is_admin()) {
             return;
@@ -148,6 +144,18 @@ final class Requests {
             }
             self::dispatch();
         }
+    }
+
+    /** Find a request field that names an item the role must not see. */
+    private static function namesHidden(array $policy): bool {
+        foreach (['post', 'post_ID', 'post_id', 'attachment_id', 'page_id', 'p', 'id', 'post_IDs'] as $key) {
+            foreach ((array) ($_REQUEST[$key] ?? []) as $id) {
+                if (!is_scalar($id) || (is_numeric($id) && Content::hidden(absint($id), $policy))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Catch handlers added after the early admin guard, before WordPress dispatches them. */
@@ -230,8 +238,19 @@ final class Requests {
 
     /** A missing REST nonce must not turn an authenticated AI request into an unrestricted public request. */
     public static function requireNonce($result) {
-        if (!$result && Access::role() && empty($_REQUEST['_wpnonce']) && empty($_SERVER['HTTP_X_WP_NONCE'])) {
+        if (is_wp_error($result) || !($role = Access::role())) {
+            return $result;
+        }
+        if (!$result && empty($_REQUEST['_wpnonce']) && empty($_SERVER['HTTP_X_WP_NONCE'])) {
             return new \WP_Error('ai_nonce_required', 'An authenticated REST request is required.', ['status' => 403]);
+        }
+        // Summary: Run the early account checks for a request signed in with an app key.
+        // Issue: WordPress identifies such a request only after the early guard has run, so that guard saw nobody.
+        // Solution: WordPress has just confirmed the key, which is why the result is already true. Check again here,
+        // before any address answers.
+        // Test: tests/ai-accounts.php, "AI key request".
+        if ($result === true && (!empty($role['locked']) || (is_multisite() && is_super_admin()) || self::namesHidden($role['policy']))) {
+            return new \WP_Error('ai_forbidden', 'AI role access denied.', ['status' => 403]);
         }
         return $result;
     }

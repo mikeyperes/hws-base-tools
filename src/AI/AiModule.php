@@ -18,6 +18,10 @@ final class AiModule implements ModuleInterface {
         add_action('wp_roles_init', [Roles::class, 'register']);
         add_action('plugins_loaded', [self::class, 'boot'], 21);
         add_action('admin_enqueue_scripts', [self::class, 'assets']);
+        // These follow an account out of its AI role, so they also run on a site whose last AI role is gone.
+        add_action('wp_authenticate_application_password_errors', [AppKeys::class, 'check'], PHP_INT_MAX, 3);
+        add_action('remove_user_role', [RestrictedUsers::class, 'left'], 10, 2);
+        add_action('deleted_user', [RestrictedUsers::class, 'forget']);
         AjaxActionRegistry::create([
             'action_prefix' => 'hws_base_tools', 'nonce_action' => 'hws_base_tools_ai',
             'nonce_field' => 'nonce', 'capability' => PluginMetadata::ADMIN_CAPABILITY,

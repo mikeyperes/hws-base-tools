@@ -53,7 +53,8 @@ final class Access {
         if (!$user instanceof \WP_User || !($ids = self::assigned($user))) {
             return null;
         }
-        $role = count($ids) === 1 ? Roles::definition($ids[0]) : null;
+        // Switched off, the site treats every AI account as locked: no sign-in, no app key and no abilities.
+        $role = count($ids) === 1 && SiteSwitch::on() ? Roles::definition($ids[0]) : null;
         if ($role && $ids[0] === Roles::ADMIN && (array_keys(array_filter($user->caps)) !== [Roles::ADMIN]
             || $role['base'] !== 'administrator' || !empty($role['policy']['grant']))) {
             $role = null;
@@ -137,9 +138,9 @@ final class Access {
         return $required;
     }
 
-    /** Never allow application passwords even before the current user has been established. */
+    /** Keep application passwords closed for AI accounts, except to identify a data request sent with one of its app keys. */
     public static function passwords(bool $available, \WP_User $user): bool {
-        return $available && !self::assigned($user);
+        return $available && (!self::assigned($user) || AppKeys::signsIn($user));
     }
 
     /** Refuse ambiguous assignments and network super administrators at sign-in. */

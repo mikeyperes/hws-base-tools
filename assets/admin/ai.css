@@ -69,9 +69,20 @@
 #hws-ai .hws-ai-secret h4{margin-top:0}
 #hws-ai .hws-ai-secret .hws-ai-tools{margin:0}
 #hws-ai .hws-ai-secret output{background:#fff;border:1px solid #d9c27a;border-radius:6px;color:var(--hpc-ink);display:inline-block;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-top:4px;padding:6px 10px;user-select:all}
+#hws-ai .hws-ai-secret textarea{background:#fff;border:1px solid #d9c27a;border-radius:6px;color:var(--hpc-ink);display:block;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0 0 14px;max-width:none;padding:12px;width:100%}
+#hws-ai .hws-ai-secret .hws-ai-tools+p{margin-top:16px}
+#hws-ai .hws-ai-secret p+.hws-ai-tools,#hws-ai .hws-ai-secret .hws-ai-tools+.hws-ai-tools{margin-top:14px}
 #hws-ai .hpc-button{min-height:38px;align-items:center}
 
+/* The site-wide switch, and the app keys of one user. */
+#hws-ai .hws-ai-switch{margin:0 0 10px}
+#hws-ai .hws-ai-switch .hpc-toggle{color:var(--hpc-ink);font-size:15px;min-height:32px}
+#hws-ai .hws-ai-switch+input+.hpc-dynamic-notice{margin-bottom:10px}
+#hws-ai .hpc-toggle input:disabled+.hpc-toggle-ui{opacity:.55}
+#hws-ai [id^=hws-ai-revoke-]{border:1px solid #e2e8f0;border-radius:8px;margin:0 0 14px;padding:14px}
+#hws-ai [id^=hws-ai-revoke-] p{margin:0 0 10px}
+
 /* Keyboard focus is always visible, on light and on dark parts. */
-#hws-ai a:focus-visible,#hws-ai button:focus-visible,#hws-ai summary:focus-visible,#hws-ai input:focus-visible,#hws-ai select:focus-visible,#hws-ai .hws-ai-secret:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hpc-blue);outline:2px solid transparent}
+#hws-ai a:focus-visible,#hws-ai button:focus-visible,#hws-ai summary:focus-visible,#hws-ai input:focus-visible,#hws-ai select:focus-visible,#hws-ai .hws-ai-secret:focus-visible,#hws-ai textarea:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hpc-blue);outline:2px solid transparent}
 #hws-ai .hpc-section>summary:focus-visible{box-shadow:inset 0 0 0 2px var(--hpc-blue)}
 @media(max-width:600px){#hws-ai .hpc-section>summary{padding:14px 16px}#hws-ai .hws-ai-role>summary{padding-right:60px}#hws-ai .hpc-card,#hws-ai .hpc-section-body{padding:16px}#hws-ai .hws-ai-field input,#hws-ai .hws-ai-field select{font-size:16px}}

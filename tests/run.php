@@ -1013,6 +1013,18 @@ foreach ( $iterator as $file ) {
     $output = [];
 }
 
+// These checks need WordPress's own files, which are there when the plugin sits in a site. They change nothing on that site.
+$wordpress = dirname( $root, 3 );
+if ( is_file( $wordpress . '/wp-includes/version.php' ) ) {
+    $account_output = [];
+    $account_exit = 0;
+    exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $root . '/tests/ai-accounts.php' ) . ' ' . escapeshellarg( $wordpress ) . ' 2>&1', $account_output, $account_exit );
+    echo implode( "\n", $account_output ) . "\n";
+    expect_true( 0 === $account_exit, 'AI accounts and app keys through WordPress code' );
+} else {
+    echo "SKIP AI accounts and app keys: run tests/ai-accounts.php with a WordPress folder.\n";
+}
+
 $scroll_output = [];
 $scroll_exit = 0;
 exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $root . '/tests/scroll-to-top-unit.php' ) . ' 2>&1', $scroll_output, $scroll_exit );

@@ -17,6 +17,19 @@ function wp_get_current_user(): \WP_User {
     return $GLOBALS['current_user'];
 }
 
+/** The one synthetic account has the number 1. */
+function get_current_user_id(): int {
+    return 1;
+}
+
+/** Read back the same synthetic account the save is acting for. */
+function get_userdata(int $id): \WP_User {
+    return $GLOBALS['current_user'];
+}
+
+/** The synthetic account is never cached. */
+function clean_user_cache(int $id): void {}
+
 /** The test administrator has all management permissions. */
 function current_user_can(string $cap): bool {
     return !empty(wp_get_current_user()->caps['administrator']);

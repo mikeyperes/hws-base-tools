@@ -1,3 +1,11 @@
+# 13.80.0 - 2026-12-28
+
+- Replace the Enable AI access button with one on/off toggle. Off shows the toggle alone, locks every AI account and its app keys, refuses changes from the screen and the server, and deletes nothing. A site that already has AI roles counts as on.
+- Restrict an existing user with an AI role, keep its earlier role on record, change its AI role and remove the restriction. The acting administrator and the last administrator can never be restricted.
+- Choose a typical WordPress role such as Editor for a user without a restriction file. The matching AI role is made on first use.
+- Create, list and delete app keys (WordPress application passwords) for AI users, with one message to copy to an AI assistant. A key follows the same role, file and permanent limits as a session. Where Wordfence or another setting blocks application passwords, no key is made and the section says why.
+- Add `tests/ai-accounts.php`, which runs AI accounts and app keys through WordPress's own code in memory.
+
 # 13.78.0 - 2026-12-23
 
 - Redesign the AI tab in one column: first steps, compact role rows with plain-word abilities, field-level errors, the example file under the file field, a one-time password panel, readable limits, instructions and activity.

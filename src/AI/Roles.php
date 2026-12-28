@@ -12,20 +12,32 @@ final class Roles {
     public const PREFIX = 'hws_ai_';
     public const ADMIN = self::PREFIX . 'administrator';
     public const OPTION = 'hws_base_tools_ai_roles';
+    /** Marks a choice of an ordinary WordPress role in the role list, such as base:editor. */
+    public const TYPICAL = 'base:';
+
+    private const STALE = 'This role was changed or deleted somewhere else. Reload the page to see the latest version.';
 
     private static bool $reading = false;
 
     /** Inspect only the assigned policy while keeping the raw role option private. */
     public static function definition(string $slug): ?array {
-        self::$reading = true;
-        try {
+        return self::privately(static function () use ($slug): ?array {
             $role = self::all()[$slug] ?? null;
             if ($role) {
                 $role['policy'] = Policy::defaults($role['policy']);
             }
             return $role;
+        });
+    }
+
+    /** Run one internal read of the AI settings, which stay hidden from the AI account being checked. */
+    public static function privately(callable $read): mixed {
+        $before = self::$reading;
+        self::$reading = true;
+        try {
+            return $read();
         } finally {
-            self::$reading = false;
+            self::$reading = $before;
         }
     }
 
@@ -41,12 +53,7 @@ final class Roles {
 
     /** Read the destination site's table rules outside the SQL filter, even when switching as AI. */
     public static function reloadTables(): void {
-        self::$reading = true;
-        try {
-            TableGuard::load(self::all());
-        } finally {
-            self::$reading = false;
-        }
+        self::privately(static fn() => TableGuard::load(self::all()));
     }
 
     /** Register empty roles in memory, including when WordPress switches blogs. */
@@ -111,7 +118,7 @@ final class Roles {
         }
         try {
             wp_cache_delete(self::OPTION, 'options');
-            return self::change($input, $file, $json, $dryRun);
+            return self::route($input, $file, $json, $dryRun);
         } catch (FieldError $e) {
             if ($json !== null) {
                 return new \WP_Error('invalid', $e->getMessage());
@@ -127,24 +134,61 @@ final class Roles {
         }
     }
 
+    /** Send each change to its owner. While AI access is off, only the switch itself works, from the screen and from the server. */
+    private static function route(array $input, array $file, ?string $json, bool $dryRun): array {
+        if (!RestrictedUsers::actorIsAdministrator()) {
+            throw new \InvalidArgumentException('Only site administrators can manage AI accounts.');
+        }
+        $action = (string) ($input['operation'] ?? '');
+        if ($action === 'switch') {
+            return SiteSwitch::change(($input['enabled'] ?? '') === '1');
+        }
+        if (!SiteSwitch::on()) {
+            throw new \InvalidArgumentException('AI access is off on this site, so nothing was changed. Switch it on in the AI section of the HWS Base Tools settings first.');
+        }
+        return in_array($action, UserActions::ALL, true) ? UserActions::run($action, $input) : self::change($input, $file, $json, $dryRun);
+    }
+
+    /** Return the AI role a form chose: an existing one at the version shown, or a typical WordPress role made ready now. */
+    public static function pick(array $input): string {
+        $choice = (string) ($input['role'] ?? '');
+        if (str_starts_with($choice, self::TYPICAL)) {
+            return self::ready(substr($choice, strlen(self::TYPICAL)));
+        }
+        if (!isset(self::all()[$choice]) || (int) ($input['revision'] ?? 0) !== count(self::all()[$choice]['history'])) {
+            throw new \InvalidArgumentException(self::STALE);
+        }
+        return $choice;
+    }
+
+    /** Return the ready-made AI role for an ordinary WordPress role, creating it without a restriction file when it is missing. */
+    public static function ready(string $base): string {
+        $slug = self::PREFIX . $base;
+        if (isset(self::all()[$slug])) {
+            return $slug;
+        }
+        $label = self::bases()[$base] ?? null;
+        if ($label === null) {
+            throw new FieldError('role', 'Choose a role that exists on this site.');
+        }
+        if (get_role($slug)) {
+            throw new \InvalidArgumentException('The identifier of the AI ' . $label . ' role is already in use.');
+        }
+        $taken = array_map('strtolower', wp_roles()->get_names());
+        $name = in_array(strtolower('AI ' . $label), $taken, true) ? 'AI ' . $label . ' (ready-made)' : 'AI ' . $label;
+        self::change(['operation' => 'create', 'name' => $name, 'base' => $base], [], null, false, $slug);
+        // WordPress built its role list before this role existed, and an account can only receive a listed role.
+        if (wp_roles() instanceof \WP_Roles) {
+            self::register(wp_roles());
+        }
+        return $slug;
+    }
+
     /** Validate the whole operation and commit the resulting role and history in one option write. */
-    private static function change(array $input, array $file, ?string $json, bool $dryRun): array {
+    private static function change(array $input, array $file, ?string $json, bool $dryRun, string $ready = ''): array {
         $roles = self::all();
         $action = $input['operation'] ?? '';
         $slug = (string) ($input['role'] ?? '');
-        $enable = $action === 'enable';
-        if ($enable) {
-            $slug = self::ADMIN;
-            if (isset($roles[$slug])) {
-                return ['role' => $slug, 'message' => 'AI access is already enabled.'];
-            }
-            if (get_role($slug)) {
-                throw new \InvalidArgumentException('The AI Administrator role identifier is already in use.');
-            }
-            $action = 'create';
-            $input = ['name' => 'AI Administrator', 'base' => 'administrator'];
-            $file = [];
-        }
         $role = $roles[$slug] ?? null;
         if ($json !== null && $role) {
             $input['revision'] ??= count($role['history']);
@@ -152,10 +196,7 @@ final class Roles {
             $input['base'] = $role['base'];
         }
         if ($action !== 'create' && (!$role || (int) ($input['revision'] ?? 0) !== count($role['history']))) {
-            throw new \InvalidArgumentException('This role was changed or deleted somewhere else. Reload the page to see the latest version.');
-        }
-        if ($action === 'user') {
-            return Accounts::create($slug, $input);
+            throw new \InvalidArgumentException(self::STALE);
         }
         $event = 'AI role changed';
         $uploaded = ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
@@ -194,7 +235,7 @@ final class Roles {
                     }
                 }
                 if ($action === 'create') {
-                    $slug = $enable ? self::ADMIN : self::PREFIX . str_replace('-', '', wp_generate_uuid4());
+                    $slug = $ready !== '' ? $ready : self::PREFIX . str_replace('-', '', wp_generate_uuid4());
                     $event = 'AI role created';
                     $role = ['history' => [], 'policy' => Policy::parse('{"version":1}')];
                 }

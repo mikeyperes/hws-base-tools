@@ -7,12 +7,16 @@
     const notice = window.HexaWpCoreDynamicNotice;
     const working = window.HexaWpCoreDynamicButton;
     const carried = 'hws-ai-result';
+    /** The success line each change leaves on the reloaded page. The site's own message is used when it says more. */
+    const done = {create: 'Role created. You can now choose it for a user.', edit: 'Role saved.', restore: 'Earlier version restored.', delete: 'Role deleted.'};
     let busy = false;
+    let opened = 'none';
 
-    /** Clear the only visible copy of the password. */
+    /** Clear the only visible copy of the password and the app key. */
     function forget() {
         if (!secret) return;
         secret.querySelector('[data-password]').textContent = '';
+        secret.querySelector('[data-message]').value = '';
         secret.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', '');
         secret.hidden = true;
     }
@@ -68,21 +72,44 @@
         working.success(button, 'Password generated');
     }
 
-    /** Put the new account's details on screen once, in place of the form. */
+    /** Name the row of an account in the page address. */
+    function row(data) {
+        return `ai-user-${data.user}`;
+    }
+
+    /** Put the message for the assistant on screen once, in place of the form that made it. */
     function present(form, values, data) {
-        const mail = {sent: `The sign-in details were handed to the mail system for ${values.get('recipient')}.`,
-            failed: 'The account exists, but the email was not sent. Copy the password from here.'}[data.mail] || '';
-        secret.querySelector('[data-mail]').textContent = mail;
-        secret.querySelector('[data-mail]').hidden = !mail;
-        secret.querySelector('[data-login]').textContent = data.login;
-        secret.querySelector('[data-password]').textContent = values.get('password');
-        secret.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', values.get('password'));
+        const password = values.get('password') || '';
+        const text = data.handover.replace('{password}', () => password);
+        secret.querySelector('[data-mail]').textContent = data.message;
+        secret.querySelector('[data-message]').value = text;
+        secret.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', text);
+        // A message with an app key leaves the password out, so show it for the person who made the account.
+        secret.querySelector('[data-login]').hidden = !password || text.includes(password);
+        secret.querySelector('[data-password]').textContent = password;
         form.reset();
-        reveal(form, false);
-        recipient();
+        if (password) {
+            reveal(form, false);
+            recipient();
+        }
         form.hidden = true;
+        form.after(secret);
+        opened = row(data);
         secret.hidden = false;
         secret.focus();
+    }
+
+    /** Ask before a change that takes access away or gives more power. */
+    function agreed(form, operation) {
+        const users = Number(form.elements.enabled?.dataset.users || 0);
+        const question = {
+            delete: 'Delete this AI role and all its versions? This cannot be undone.',
+            release: 'Remove the restriction? This user gets its full WordPress role back, and none of the AI limits apply to it any more.',
+            revoke: 'Delete this app key? An assistant that uses it stops working at once.',
+            switch: !form.elements.enabled?.checked && users
+                ? `Switch AI access off? ${users === 1 ? '1 restricted user stops' : `${users} restricted users stop`} working until you switch it on again. Nothing is deleted.` : '',
+        }[operation];
+        return !question || window.confirm(question);
     }
 
     /** Reload with the result carried over and the saved part open. */
@@ -114,26 +141,33 @@
         if (!valid(form)) return;
         const values = new FormData(form);
         const operation = values.get('operation');
-        if (operation === 'delete' && !window.confirm('Delete this AI role and all its versions? This cannot be undone.')) return;
-        if (operation === 'user') values.set('revision', form.elements.role.selectedOptions[0].dataset.revision);
+        if (!agreed(form, operation)) {
+            if (operation === 'switch') form.reset();
+            return;
+        }
+        if (form.elements.role?.selectedOptions) values.set('revision', form.elements.role.selectedOptions[0].dataset.revision || '');
         values.set('action', 'hws_base_tools_ai_save');
         values.set('nonce', root.dataset.nonce);
         const button = form.querySelector('[data-save-ai]');
+        const toggle = form.elements.enabled;
         busy = true;
-        working.start(button);
+        if (button) working.start(button);
+        if (toggle) toggle.disabled = true;
         try {
             const reply = await fetch(window.ajaxurl, {method: 'POST', body: values, credentials: 'same-origin', cache: 'no-store'});
             const payload = await reply.json();
-            if (!payload.success) refuse(form, payload.data);
-            else if (operation === 'user') present(form, values, payload.data);
-            else reload({enable: 'AI Administrator is ready. Review its rules before creating a user.', create: 'Role created. Open it to check what it can do, then create its user.', edit: 'Role saved.',
-                restore: 'Earlier version restored.', delete: 'Role deleted.'}[operation],
-            operation === 'delete' ? 'none' : `ai-role-${payload.data.role.replaceAll('_', '-')}`);
+            if (!payload.success) {
+                refuse(form, payload.data);
+                if (toggle) form.reset();
+            } else if (payload.data.handover) present(form, values, payload.data);
+            else reload(done[operation] || payload.data.message, payload.data.user ? row(payload.data)
+                : payload.data.role && operation !== 'delete' ? `ai-role-${payload.data.role.replaceAll('_', '-')}` : 'none');
         } catch {
             notice.warning(form.querySelector('[data-hpc-dynamic-notice]'), 'No clear answer from the site', 'Reload the page and check Activity before you try again.');
         } finally {
             values.delete('password');
-            working.reset(button);
+            if (button) working.reset(button);
+            if (toggle) toggle.disabled = false;
             busy = false;
         }
     }
@@ -160,7 +194,7 @@
         if (button.hasAttribute('data-show-ai')) reveal(button.form, button.form.elements.password.type === 'password');
         if (button.hasAttribute('data-dismiss')) {
             forget();
-            reload('User created.', 'none');
+            reload('Saved. The message was removed from this page.', opened);
         }
     }
 
@@ -178,6 +212,7 @@
     root.addEventListener('click', click);
     root.addEventListener('change', (event) => {
         if (event.target.name === 'send') recipient();
+        if (event.target.name === 'enabled') event.target.form.requestSubmit();
     });
     window.addEventListener('pagehide', forget);
     recipient();
