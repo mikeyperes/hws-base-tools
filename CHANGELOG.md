@@ -1,3 +1,7 @@
+# 13.82.1 - 2026-12-28
+
+- Put the username on a line of its own in the message for an assistant in a web browser, so no full stop looks like part of it.
+
 # 13.82.0 - 2026-12-28
 
 - Split the result of creating an AI user without an app key into two parts. “For you” has the steps, sign-in page, username and password, each with its own copy button. “For the AI” is a message that holds no password and never asks for one.

@@ -298,7 +298,7 @@ namespace {
     check(str_contains($result['handover'], 'Never ask me for the account’s password.') && !str_contains($result['handover'], 'FIRST STEP'), 'AI message with a key never asks for the password');
     // The message for a browser the person has signed in to.
     $words = Handover::text(new WP_User(3));
-    check(str_contains($words, 'Dashboard: https://example.test/wp-admin/') && str_contains($words, 'should show the username writer.') && str_contains($words, '- Plugins and themes: install'), 'AI browser message names the site, the account and its real limits');
+    check(str_contains($words, 'Dashboard: https://example.test/wp-admin/') && preg_match('/^Username: writer$/m', $words) && str_contains($words, 'should show the username above.') && str_contains($words, '- Plugins and themes: install'), 'AI browser message names the site, the account and its real limits');
     check(str_contains($words, 'already signed in for you') && str_contains($words, 'Never ask me for a password.') && !preg_match('/^(Password|Sign-in page|App key):/m', $words), 'AI browser message holds no sign-in details');
     check(substr_count($words, 'and stop.') === 3 && strpos($words, 'tell me which menus you see') < strpos($words, 'WHAT THIS ACCOUNT CAN DO'), 'AI browser message starts with the menus and says when to stop');
     ob_start(); // Core prints its stylesheet with the first control.

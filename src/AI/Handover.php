@@ -42,9 +42,9 @@ final class Handover {
     /** Say who is signed in, when to stop, and the harmless first step. */
     private static function inBrowser(\WP_User $user, array $policy): array {
         $shown = Requests::namesAccount($policy)
-            ? 'The top right of the dashboard should show the username ' . $user->user_login . '.'
-            : 'You are signed in as ' . $user->user_login . '. This account cannot see account names, so the top right of the dashboard should show only “Log out”.';
-        return ['Dashboard: ' . admin_url(), '', 'SIGN-IN',
+            ? 'The top right of the dashboard should show the username above.'
+            : 'This account cannot see account names, so the top right of the dashboard should show only “Log out”.';
+        return ['Dashboard: ' . admin_url(), 'Username: ' . $user->user_login, '', 'SIGN-IN',
             '- I have already signed in for you in this browser. Never ask me for a password.',
             '- ' . $shown,
             '- If you are signed out or see another account, tell me and stop.',
