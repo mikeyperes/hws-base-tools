@@ -56,7 +56,14 @@ final class Guide {
     public static function instructions(): string {
         return self::fold('How to switch AI access on and off', '<p>The toggle at the top saves as soon as you use it. The first time you switch it on, it makes a ready AI Administrator role. It creates no user and no app key.</p>'
             . '<p>While it is off, restricted users cannot sign in, their app keys do not work, and they have no abilities. Roles, files, users, keys and the activity record all stay. Switching it on again brings everything back as it was.</p>')
-            . self::fold('How to connect an AI assistant', self::steps([
+            . self::fold('How to connect an AI assistant in your web browser', self::steps([
+                'Open “Create an AI user” and create the user without an app key. You get two parts, shown once: one for you and one for the AI.',
+                'Open a separate Chrome profile that you keep for the AI. In your usual profile, the assistant may be using your own administrator sign-in.',
+                'Sign in there yourself with the details under “For you”. Never paste the password into a chat.',
+                'Select “Copy message” under “For the AI” and paste it to the assistant that works in that browser, for example Claude or ChatGPT.',
+                'The assistant first tells you which menus it sees. Check that they fit what this user may do before you give it work.',
+            ]) . '<p>The message holds no password. It tells the assistant to stop when it is signed out, sees another account or cannot work in your browser.</p>')
+            . self::fold('How to connect an AI assistant with an app key', self::steps([
                 'Open “Create an AI user” or “Restrict an existing user” and choose what the user may do. A typical role such as Editor or Author needs no file.',
                 'Open the user under “Restricted users” and select “Create app key”. A new AI user can get its first key when you create it.',
                 'Select “Copy message” and paste it to your AI assistant, for example Claude or ChatGPT. It says how to connect and what is not allowed.',
@@ -84,7 +91,7 @@ final class Guide {
                 'Select “Generate password”, or type your own. The list under the field shows what it still needs.',
                 'Switch on “Email the sign-in details” only if that address and your mail system may hold a password in plain text.',
                 'Leave the app key switched on if an AI assistant will connect without a web browser.',
-                'Select “Create AI user” and copy the message. It is shown once.',
+                'Select “Create AI user”. With an app key you get one message for the assistant. Without one you get the sign-in details for you and a message without the password for the assistant. Both are shown once.',
             ]) . '<p>If the email fails, the account still exists. Copy the password from the screen, or reset it later under Users.</p><p>Use a separate account for each AI, with no other role.</p>');
     }
 

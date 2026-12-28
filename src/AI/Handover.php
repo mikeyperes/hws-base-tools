@@ -6,18 +6,16 @@ namespace HWS\BaseTools\AI;
 
 /** Plain sentences built from the role in force. It is returned once with the new key and never stored. */
 final class Handover {
-    /** Stands in the text for a password, which the browser fills in because the site does not send it back. */
-    public const PASSWORD = '{password}';
-
-    /** Describe the connection first, then what the account may and may not do. */
+    /** Describe the connection first, then what the account may and may not do. Without a key it covers a browser the person has signed in to. */
     public static function text(\WP_User $user, string $key = ''): string {
         $role = Access::role($user);
         $policy = $role['policy'];
         $words = Abilities::summary(Access::effective($role), Access::grants());
         $lines = array_merge(
-            ['Please work on my WordPress website with the account below. Keep these details private and do not repeat them in your answers.', '',
+            [$key !== '' ? 'Please work on my WordPress website with the account below. Keep these details private and do not repeat them in your answers.'
+                : 'Please work on my WordPress website in this web browser.', '',
                 'Website: ' . wp_specialchars_decode((string) get_option('blogname'), ENT_QUOTES), 'Address: ' . home_url('/')],
-            $key !== '' ? self::withKey($user, $key, $policy) : self::withPassword($user),
+            $key !== '' ? self::withKey($user, $key, $policy) : self::inBrowser($user, $policy),
             ['', 'WHAT THIS ACCOUNT CAN DO'], self::areas($words['can']) ?: ['- Nothing at the moment.'],
             ['', 'WHAT THIS ACCOUNT IS NOT ALLOWED TO DO'], self::areas($words['cannot']), self::rules($policy), self::areas(Guide::LIMITS),
             ['', 'If the website refuses something, it is not allowed. Do not look for another way. Tell me what was refused and stop.',
@@ -34,16 +32,25 @@ final class Handover {
             '2. Sign in to every request with HTTP Basic authentication: the username above, and the app key as the password.',
             '3. First open ' . rest_url($test) . ' to check that you are signed in, and tell me the result.',
             '4. The app key does not work on the website’s sign-in page.',
-            '5. If you cannot send signed-in web requests from this chat, say so and stop. Do not ask me for another password.'];
+            '5. If you cannot send signed-in web requests from this chat, say so and stop. Never ask me for the account’s password.'];
     }
 
-    /** Explain the ordinary sign-in for an assistant that can use a web browser. */
-    private static function withPassword(\WP_User $user): array {
-        return ['Sign-in page: ' . wp_login_url(), 'Username: ' . $user->user_login, 'Password: ' . self::PASSWORD, '', 'HOW TO CONNECT',
-            '1. Open the sign-in page in the web browser you control.',
-            '2. Enter the username and the password.',
-            '3. Tell me when you see the WordPress dashboard.',
-            '4. If you cannot use a web browser from this chat, say so and stop. Do not ask me for another password.'];
+    // Summary: Start an assistant in a browser where the person has already signed in for it.
+    // Issue: The message held the password and told the assistant to type it, which assistants may refuse and which left the password in a chat.
+    // Solution: The person signs in. The message says so, names the account to expect and never holds or asks for a password.
+    // Test: tests/ai-accounts.php, "AI browser message".
+    /** Say who is signed in, when to stop, and the harmless first step. */
+    private static function inBrowser(\WP_User $user, array $policy): array {
+        $shown = Requests::namesAccount($policy)
+            ? 'The top right of the dashboard should show the username ' . $user->user_login . '.'
+            : 'You are signed in as ' . $user->user_login . '. This account cannot see account names, so the top right of the dashboard should show only “Log out”.';
+        return ['Dashboard: ' . admin_url(), '', 'SIGN-IN',
+            '- I have already signed in for you in this browser. Never ask me for a password.',
+            '- ' . $shown,
+            '- If you are signed out or see another account, tell me and stop.',
+            '- Never sign out, sign in or switch to another account.',
+            '- If you cannot work in my browser from this chat, say so and stop.', '',
+            'FIRST STEP', 'Open the dashboard and tell me which menus you see. Do not change anything yet.'];
     }
 
     /** One line per area of the site. */

@@ -12,12 +12,18 @@
     let busy = false;
     let opened = 'none';
 
+    /** Write one value of the result on screen, and into the copy button that belongs to it. */
+    function put(name, value) {
+        secret.querySelectorAll(`[data-value="${name}"]`).forEach((place) => {
+            place.value = value;
+            place.closest('[data-detail]')?.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', value);
+        });
+    }
+
     /** Clear the only visible copy of the password and the app key. */
     function forget() {
         if (!secret) return;
-        secret.querySelector('[data-password]').textContent = '';
-        secret.querySelector('[data-message]').value = '';
-        secret.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', '');
+        ['message', 'username', 'password'].forEach((name) => put(name, ''));
         secret.hidden = true;
     }
 
@@ -96,16 +102,16 @@
         return `ai-user-${data.user}`;
     }
 
-    /** Put the message for the assistant on screen once, in place of the form that made it. */
+    /** Put the result on screen once, in place of the form that made it. The password comes from the form, because the site does not send it back. */
     function present(form, values, data) {
         const password = values.get('password') || '';
-        const text = data.handover.replace('{password}', () => password);
+        secret.dataset.kind = data.kind;
         secret.querySelector('[data-mail]').textContent = data.message;
-        secret.querySelector('[data-message]').value = text;
-        secret.querySelector('[data-hpc-copy]').setAttribute('data-hpc-copy', text);
-        // A message with an app key leaves the password out, so show it for the person who made the account.
-        secret.querySelector('[data-login]').hidden = !password || text.includes(password);
-        secret.querySelector('[data-password]').textContent = password;
+        put('message', data.handover);
+        put('username', data.login || '');
+        put('password', password);
+        // A key made for an existing user comes without a password.
+        secret.querySelector('[data-login]').hidden = !password;
         form.reset();
         if (password) {
             reveal(form, false);
@@ -267,7 +273,7 @@
         if (button.hasAttribute('data-show-ai')) reveal(button.form, button.form.elements.password.type === 'password');
         if (button.hasAttribute('data-dismiss')) {
             forget();
-            reload('Saved. The message was removed from this page.', opened);
+            reload('Done. The details were removed from this page.', opened);
         }
     }
 

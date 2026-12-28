@@ -33,7 +33,12 @@ final class UserActions {
                 $result['message'] .= ' ' . $error->getMessage();
             }
         }
-        return $result + ['handover' => Handover::text($user, $key)];
+        return $result + self::handover($user, $key);
+    }
+
+    /** Return the message for the assistant and which of the two result screens goes with it. */
+    private static function handover(\WP_User $user, string $key): array {
+        return ['handover' => Handover::text($user, $key), 'kind' => $key === '' ? 'browser' : 'key'];
     }
 
     /** Put an existing user on an AI role. */
@@ -64,7 +69,7 @@ final class UserActions {
     /** Make an app key and the message that carries it. */
     private static function key(array $input): array {
         $user = RestrictedUsers::find($input);
-        return ['user' => $user->ID, 'handover' => Handover::text($user, AppKeys::create($user)), 'message' => 'App key created.'];
+        return ['user' => $user->ID, 'message' => 'App key created.'] + self::handover($user, AppKeys::create($user));
     }
 
     /** Delete one app key. */

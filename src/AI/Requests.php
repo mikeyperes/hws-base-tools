@@ -368,6 +368,11 @@ final class Requests {
         }
     }
 
+    /** Tell whether the bar at the top still names the signed-in account, by the same rules toolbar() removes it with. */
+    public static function namesAccount(array $policy): bool {
+        return empty($policy['user_data']) && self::link(admin_url('profile.php'), $policy);
+    }
+
     /** Hide account and editor shortcuts for AI users. */
     public static function toolbar(\WP_Admin_Bar $bar): void {
         if ($policy = Access::policy()) {

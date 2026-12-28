@@ -1,3 +1,9 @@
+# 13.82.0 - 2026-12-28
+
+- Split the result of creating an AI user without an app key into two parts. “For you” has the steps, sign-in page, username and password, each with its own copy button. “For the AI” is a message that holds no password and never asks for one.
+- Tell the assistant that the person has already signed in for it, which username to expect, when to stop, and to say first which menus it sees.
+- Make the message with an app key say never to ask for the account's password.
+
 # 13.81.1 - 2026-12-28
 
 - Tell screen readers to remove an outer space, tab or line break from a new password, instead of calling it missing.

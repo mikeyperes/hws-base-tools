@@ -7,7 +7,7 @@
 declare(strict_types=1);
 
 namespace {
-    use HWS\BaseTools\AI\{Access, AccountPassword, Accounts, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch};
+    use HWS\BaseTools\AI\{Access, AccountPassword, Accounts, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch, UserView};
 
     if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/wp-includes/version.php')) {
         fwrite(STDERR, "Give the folder of a WordPress copy.\n");
@@ -294,7 +294,18 @@ namespace {
     preg_match('/^App key: (\S+)$/m', $result['handover'], $found);
     $key = $found[1] ?? '';
     check(strlen($key) === 24 && !str_contains(serialize([$meta, Roles::logger()->all()]), $key), 'AI key is returned once and stored nowhere readable');
-    check(str_contains($result['handover'], 'Username: writer') && str_contains($result['handover'], '- Plugins and themes: install') && !str_contains($result['handover'], Handover::PASSWORD), 'AI message names the account and its real limits');
+    check(str_contains($result['handover'], 'Username: writer') && str_contains($result['handover'], '- Plugins and themes: install') && $result['kind'] === 'key', 'AI message names the account and its real limits');
+    check(str_contains($result['handover'], 'Never ask me for the account’s password.') && !str_contains($result['handover'], 'FIRST STEP'), 'AI message with a key never asks for the password');
+    // The message for a browser the person has signed in to.
+    $words = Handover::text(new WP_User(3));
+    check(str_contains($words, 'Dashboard: https://example.test/wp-admin/') && str_contains($words, 'should show the username writer.') && str_contains($words, '- Plugins and themes: install'), 'AI browser message names the site, the account and its real limits');
+    check(str_contains($words, 'already signed in for you') && str_contains($words, 'Never ask me for a password.') && !preg_match('/^(Password|Sign-in page|App key):/m', $words), 'AI browser message holds no sign-in details');
+    check(substr_count($words, 'and stop.') === 3 && strpos($words, 'tell me which menus you see') < strpos($words, 'WHAT THIS ACCOUNT CAN DO'), 'AI browser message starts with the menus and says when to stop');
+    ob_start(); // Core prints its stylesheet with the first control.
+    $screen = UserView::handover();
+    ob_end_clean();
+    preg_match_all('/<button[^>]*data-hpc-copy="([^"]*)"[^>]*>([^<]*)</', $screen, $copies);
+    check($copies[2] === ['Copy sign-in page', 'Copy username', 'Copy password', 'Copy message'] && str_starts_with($copies[1][0], 'https://') && array_slice($copies[1], 1) === ['', '', ''], 'AI browser result gives every detail its own copy button and prints no secret');
     check(!wp_is_application_passwords_available_for_user(new WP_User(3)), 'AI key check stays closed outside a data request');
     $_SERVER['PHP_AUTH_USER'] = 'writer';
     $_SERVER['PHP_AUTH_PW'] = $key;
@@ -326,6 +337,9 @@ namespace {
     wp_set_current_user(1);
     $words = Handover::text(new WP_User(3), 'KEY');
     check(str_contains($words, 'Hidden items: 1 chosen') && str_contains($words, '/hidden/v1') && !str_contains($words, '77'), 'AI message follows the file without naming hidden items');
+    check(!is_wp_error(Roles::apply('hws_ai_editor', 'rules.json', '{"version":1,"rest":["/hidden/v1"],"post_ids":[77],"user_data":["list"]}', false, null))
+        && str_contains(Handover::text(new WP_User(3)), 'should show only “Log out”'), 'AI browser message does not expect a name where account names are hidden');
+    Roles::apply('hws_ai_editor', 'rules.json', $file, false, null);
     wp_set_current_user(3);
     $wp_rest_application_password_status = null;
     check(is_wp_error(apply_filters('rest_authentication_errors', null)), 'AI session without the browser token is still refused');

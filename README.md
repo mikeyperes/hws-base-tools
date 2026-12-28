@@ -67,7 +67,7 @@ Type a username or email address and choose what the user may do. The account ke
 
 #### App keys
 
-An app key is a WordPress application password marked with the AI section's own identifier. WordPress stores a scrambled copy, so the key is shown once, inside a message to copy to the assistant: the site address, username, key, how to connect, and what the role in force can and cannot do. Hidden items are counted, never named. WordPress emails the user that a key was made, without the key.
+An app key is a WordPress application password marked with the AI section's own identifier. WordPress stores a scrambled copy, so the key is shown once, inside a message to copy to the assistant: the site address, username, key, how to connect, and what the role in force can and cannot do. The message never asks for the account's password. Hidden items are counted, never named. WordPress emails the user that a key was made, without the key.
 
 - A key signs in REST requests only. It never works on the sign-in page, on ordinary pages or for XML-RPC.
 - The role, its file, the permanent limits and the restricted plugins apply exactly as in a session. The early checks run again once WordPress has confirmed the key. A browser session without its REST nonce is still refused.
@@ -132,7 +132,14 @@ done < sites.tsv
 
 #### How to create an AI user
 
-Choose a typical role or an AI role, enter a unique username and account email, then generate a password or type one. The list under the field ticks each rule as it is met: 16 to 256 characters, a small letter, a capital letter, a number and a symbol. A space at the start or end, a tab or a line break adds a row until it is gone. `AccountPassword` holds the values and words, and Hexa WP Core's strong password module checks them on the page and again on save. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Leave the app key switched on to get the first key with the account. Copy the message after success before dismissing it or leaving. Without a key, the message covers signing in through a web browser. If delivery fails the account still exists. Use WordPress password reset if needed.
+Choose a typical role or an AI role, enter a unique username and account email, then generate a password or type one. The list under the field ticks each rule as it is met: 16 to 256 characters, a small letter, a capital letter, a number and a symbol. A space at the start or end, a tab or a line break adds a row until it is gone. `AccountPassword` holds the values and words, and Hexa WP Core's strong password module checks them on the page and again on save. Leave email off unless the recipient and mail system are approved. The optional recipient starts at the site administrator address and can be changed. Email carries the password in plain text and other mail systems may retain it. Leave the app key switched on to get the first key with the account. Copy what is shown after success before dismissing it or leaving. If delivery fails the account still exists. Use WordPress password reset if needed.
+
+With an app key, the result is one message for the assistant. Without one, it has two parts:
+
+- **For you** has the steps, the sign-in page, the username and the password, each with its own copy button. The person signs in, in a separate Chrome profile kept for the AI, because an assistant in the usual profile may be using the person's own administrator sign-in.
+- **For the AI** is a message without the password. It gives the site and its dashboard address, says that the person has already signed in and which username the top right should show, and lists what the role can and cannot do. The assistant first says which menus it sees. It must stop when it is signed out, sees another account, cannot work in the person's browser or is refused something, and must ask before it publishes, deletes or changes anything visitors can see. When the role's file hides account names, the message says that only “Log out” is shown there.
+
+`Handover` writes both messages on the site. The password never comes back from the site: the page puts it in the first part from the form itself.
 
 #### Complete version 1 example
 
