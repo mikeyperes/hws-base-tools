@@ -81,7 +81,7 @@ final class Guide {
             . self::fold('How to write the restriction file', self::file())
             . self::fold('How to create an AI user', self::steps([
                 'Open “Create an AI user”, choose what it may do, and enter a username and an email address no other account uses.',
-                'Select “Generate password”, or type your own with 16 to 256 characters.',
+                'Select “Generate password”, or type your own. The list under the field shows what it still needs.',
                 'Switch on “Email the sign-in details” only if that address and your mail system may hold a password in plain text.',
                 'Leave the app key switched on if an AI assistant will connect without a web browser.',
                 'Select “Create AI user” and copy the message. It is shown once.',

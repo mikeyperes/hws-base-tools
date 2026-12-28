@@ -40,24 +40,31 @@
         notice.hide(form.querySelector('[data-hpc-dynamic-notice]'));
     }
 
-    /** Use the browser's own checks and wording, shown under the fields. */
+    /** Name the problem with one field, or nothing. The password follows Hexa WP Core's checklist, the rest the browser's own checks and wording. */
+    function problem(control) {
+        const password = window.HexaWpCoreStrongPassword.of(control);
+        if (password) return password.passes() ? '' : 'This password is not strong enough yet. The list below shows what is missing.';
+        return control.validity.valid ? '' : control.validationMessage;
+    }
+
+    /** Check every field and show each problem under its field. */
     function valid(form) {
-        const wrong = [...form.elements].filter((control) => control.name && control.willValidate && !control.checkValidity());
-        wrong.forEach((control) => mark(form, control.name, [control.validationMessage]));
+        const wrong = [...form.elements].filter((control) => control.name && control.willValidate && problem(control));
+        wrong.forEach((control) => mark(form, control.name, [problem(control)]));
         if (wrong.length) wrong[0].focus();
         return !wrong.length;
     }
 
     // Summary: Keep a shown problem in step with its field while the person types.
     // Issue: The length message was written once, on pressing the button, so it still said 15 characters after more were typed.
-    // Solution: Ask the browser again on every change and clear the problem once it is gone. A problem the site reported is
+    // Solution: Check the field again on every change and clear the problem once it is gone. A problem the site reported is
     // cleared too, because it described the earlier value.
     // Test: signed-in browser, "Create an AI user", a short password followed by more characters.
     /** Update or remove the problem under the field that just changed. */
     function recheck(control) {
         const form = control.form;
         if (!form || !control.name || !form.querySelector(`[data-field="${control.name}"] .hws-ai-errors:not([hidden])`)) return;
-        mark(form, control.name, control.validity.valid ? [] : [control.validationMessage]);
+        mark(form, control.name, [problem(control)].filter(Boolean));
         if (!form.querySelector('.hws-ai-errors:not([hidden])')) notice.hide(form.querySelector('[data-hpc-dynamic-notice]'));
     }
 
@@ -77,10 +84,9 @@
         button.textContent = show ? 'Hide password' : 'Show password';
     }
 
-    /** Use 144 bits of browser randomness without putting the password in an address or in storage. */
+    /** Let Hexa WP Core fill in a random password that passes, without putting it in an address or in storage. */
     function generate(button) {
-        const bytes = crypto.getRandomValues(new Uint8Array(18));
-        button.form.elements.password.value = btoa(String.fromCharCode(...bytes));
+        window.HexaWpCoreStrongPassword.of(button.form.elements.password).generate();
         mark(button.form, 'password', []);
         working.success(button, 'Password generated');
     }

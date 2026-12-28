@@ -7,7 +7,7 @@
 declare(strict_types=1);
 
 namespace {
-    use HWS\BaseTools\AI\{Access, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch};
+    use HWS\BaseTools\AI\{Access, AccountPassword, Accounts, AiModule, AppKeys, FormView, Handover, Outcome, RestrictedUsers, RoleChoice, Roles, SiteSwitch};
 
     if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/wp-includes/version.php')) {
         fwrite(STDERR, "Give the folder of a WordPress copy.\n");
@@ -227,6 +227,25 @@ namespace {
     check(RoleChoice::read(['role' => RoleChoice::code(Roles::ADMIN), 'base' => RoleChoice::code('editor'), 'name' => 'x']) === ['role' => Roles::ADMIN, 'base' => 'editor', 'name' => 'x']
         && RoleChoice::read(['role' => RoleChoice::code('base:author')]) === ['role' => 'base:author'], 'AI form codes return to the saved identifiers');
     check(RoleChoice::read(['role' => Roles::ADMIN]) === ['role' => ''], 'AI form refuses an identifier sent past the codes');
+
+    // The password of a new account: the list on the page and the check on save are the same rules.
+    /** Return the refusal of a new account with this password, or nothing when it is accepted. */
+    $refusal = static function (string $password): string {
+        wp_set_current_user(1);
+        try {
+            Accounts::check(['login' => 'fresh', 'email' => 'fresh@example.test', 'password' => $password]);
+            return '';
+        } catch (\InvalidArgumentException $error) {
+            return $error->getMessage();
+        }
+    };
+    check($refusal('Abcdefghijklmn1!') === '' && $refusal('Abcdefghijklm1!') === 'Needed: 16 to 256 characters', 'AI password needs at least 16 characters');
+    check($refusal('abcdefghijklmnop') === "Needed: A capital letter\nNeeded: A number\nNeeded: A symbol, such as ! or #", 'AI password refusal names every missing part');
+    check($refusal('Abcdefghijklmn1! ') === 'Needed: No space at the start or end' && $refusal("Abcdefg\thijklmn1!") === 'Needed: No tabs or line breaks', 'AI password refuses outer spaces and tabs');
+    check($refusal(str_repeat('Aa1!', 64)) === '' && $refusal(str_repeat('Aa1!', 65)) !== '', 'AI password holds up to 256 characters');
+    $list = AccountPassword::checklist('box');
+    preg_match_all('/data-password-rule="(\w+)" data-ok="false"( hidden)?/', $list, $rows);
+    check($rows[1] === ['length', 'lower', 'upper', 'digit', 'symbol', 'edges', 'control'] && $rows[2] === ['', '', '', '', '', ' hidden', ' hidden'] && str_contains($list, 'data-password-for="box"'), 'AI password list prints every rule and hides the two that show only when broken');
 
     // Asking about a change whose answer was lost.
     /** Ask what became of one numbered change. */

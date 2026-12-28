@@ -28,8 +28,8 @@ final class Accounts {
         if (email_exists($email)) {
             throw new FieldError('email', 'Another account already uses this email address.');
         }
-        if (strlen($password) < 16 || strlen($password) > 256 || trim($password) !== $password || preg_match('/[\x00-\x1f]/', $password)) {
-            throw new FieldError('password', 'Use 16 to 256 characters, with no space at the start or end.');
+        if ($problems = AccountPassword::rules()->problems($password)) {
+            throw new FieldError('password', array_map(static fn(string $words) => 'Needed: ' . $words, $problems));
         }
         if ($mail && !is_email($recipient)) {
             throw new FieldError('recipient', 'Enter a complete email address, such as name@example.com.');

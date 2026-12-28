@@ -7,7 +7,9 @@ loads the `hws-base-tools-ai` script and stylesheet from `assets/admin/ai.js`
 and `assets/admin/ai.css`. Their addresses carry the file's time, so a cache
 never pairs an old file with a new page. The dashboard's full-page navigation
 guard loads them when switching from another tab. Core supplies the cards,
-folds, toggles, notices and action buttons. Visitors get no script or stylesheet.
+folds, toggles, notices and action buttons, and its strong password script
+(`hexa-core-strong-password`), printed in the page before the AI script and only
+on this tab. Visitors get no script or stylesheet.
 Compare script and style handles on the homepage, a post, a regular page, another settings
 tab and the AI tab. Only the last should include the AI handle.
 

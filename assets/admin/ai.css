@@ -61,6 +61,14 @@
 #hws-ai .hws-ai-field [aria-invalid=true]{border-color:var(--hpc-red)}
 #hws-ai .hws-ai-errors{list-style:none;margin:6px 0 0;padding:0}
 #hws-ai .hws-ai-errors li{color:var(--hpc-red);font-weight:600;margin:0 0 4px}
+/* The password checklist: a circle while a rule is open, a green tick once it holds, red for something that must go. */
+#hws-ai .hws-ai-password{list-style:none;margin:-8px 0 20px;padding:0}
+#hws-ai .hws-ai-password li{color:#526077;line-height:1.5;margin:0 0 4px;padding-left:24px;position:relative}
+#hws-ai .hws-ai-password li::before{border:1.5px solid #7b8798;border-radius:50%;box-sizing:border-box;content:"";height:14px;left:0;position:absolute;top:3px;width:14px}
+#hws-ai .hws-ai-password li[data-ok=true]{color:var(--hpc-green)}
+#hws-ai .hws-ai-password li[data-ok=true]::before{border:0;content:"\2713";font-weight:700;height:auto;line-height:1.5;top:0}
+#hws-ai .hws-ai-password li:is([data-password-rule=edges],[data-password-rule=control]){color:var(--hpc-red);font-weight:600}
+#hws-ai .hws-ai-password li:is([data-password-rule=edges],[data-password-rule=control])::before{border-color:var(--hpc-red)}
 #hws-ai .hws-ai-example{margin:-6px 0 20px}
 #hws-ai .hws-ai-example p{margin:0 0 8px}
 #hws-ai .hws-ai-tools{align-items:flex-start;display:flex;flex-direction:column;gap:10px;margin:-6px 0 20px}

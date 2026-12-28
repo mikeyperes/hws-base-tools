@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace HWS\BaseTools\AI;
 
 use Hexa\PluginCore\CoreContracts\ModuleInterface;
+use Hexa\PluginCore\StrongPassword\PasswordScript;
 use Hexa\PluginCore\WpAdminAjax\AjaxActionRegistry;
 use HWS\BaseTools\PluginRuntime\PluginMetadata;
 
@@ -115,7 +116,7 @@ final class AiModule implements ModuleInterface {
     public static function assets(): void {
         if (($_GET['page'] ?? '') === PluginMetadata::ADMIN_PAGE_SLUG && ($_GET['tab'] ?? '') === 'ai' && Roles::admin()) {
             wp_enqueue_style('hws-base-tools-ai', plugins_url('assets/admin/ai.css', PluginMetadata::plugin_file()), ['dashicons'], self::version('ai.css'));
-            wp_enqueue_script('hws-base-tools-ai', plugins_url('assets/admin/ai.js', PluginMetadata::plugin_file()), [], self::version('ai.js'), true);
+            wp_enqueue_script('hws-base-tools-ai', plugins_url('assets/admin/ai.js', PluginMetadata::plugin_file()), [PasswordScript::register()], self::version('ai.js'), true);
         }
     }
 }

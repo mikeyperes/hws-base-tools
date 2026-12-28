@@ -1,3 +1,9 @@
+# 13.81.0 - 2026-12-28
+
+- Show what a new AI user's password needs in a list that ticks while it is typed, pasted, filled in by a password manager or generated: 16 to 256 characters, a small letter, a capital letter, a number and a symbol. A space at the start or end, a tab or a line break adds a row while it is there. The site checks the same rules on save.
+- Generate a password that always passes, without characters that look alike.
+- Bundle Hexa WP Core 3.71.0 with its strong password module.
+
 # 13.80.1 - 2026-12-28
 
 - Send a neutral code for every role in the AI forms. A server firewall refuses a `role` field containing the word "administrator", so creating, restricting and changing users of AI Administrator failed on sites behind one. Saved roles and users are unchanged.

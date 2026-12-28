@@ -121,7 +121,7 @@ final class UserView {
             . self::choice($id, $roles)
             . FormView::field($id, 'login', 'Username', FormView::input('text', '', 'required maxlength="60" autocapitalize="none" spellcheck="false"'), 'For example: content-assistant.')
             . FormView::field($id, 'email', 'Account email', FormView::input('email'), 'No other account on this site may use it.')
-            . FormView::field($id, 'password', 'Password', FormView::input('password', '', 'required minlength="16" maxlength="256" autocomplete="new-password" spellcheck="false"'), '16 to 256 characters.', $tools)
+            . FormView::field($id, 'password', 'Password', FormView::input('password', '', 'required autocomplete="new-password" spellcheck="false"'), '', AccountPassword::checklist($id . '-password') . $tools)
             . ($blocked ? self::notice($blocked . ' The user can still sign in with its password.')
                 : '<div class="hws-ai-send">' . CoreUi::toggle('key', true, 'Also make an app key, so an AI assistant can connect without a web browser', ['id' => 'hws-ai-key']) . '</div>')
             . '<div class="hws-ai-send">' . CoreUi::toggle('send', false, 'Email the sign-in details', ['id' => 'hws-ai-send']) . '</div>'
