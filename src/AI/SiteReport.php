@@ -35,12 +35,16 @@ final class SiteReport {
 
     /** Build the same menu WordPress shows the selected administrator, including plugin submenus. */
     private static function menus(): array {
+        // Summary: Share WordPress's menu sorting arrays with its global comparison function.
+        // Issue: A menu-order filter otherwise reads null arrays when the menu loads in a method.
+        // Solution: Use the same global variables as wp-admin before including its menu builder.
+        global $menu_order, $default_menu_order, $compat;
         global $menu, $submenu, $pagenow, $typenow, $taxnow, $plugin_page, $parent_file, $submenu_file,
             $admin_page_hooks, $_registered_pages, $_parent_pages, $_wp_real_parent_file,
             $_wp_menu_nopriv, $_wp_submenu_nopriv, $self, $current_user, $wp_version, $wpdb;
         if (!did_action('admin_menu')) {
             if (!is_admin()) {
-                \WP_CLI::warning('Use --context=admin for plugins that register menus only in the admin area.');
+                \WP_CLI::warning('Administration is disabled in this process. The menu list may be incomplete.');
             }
             require_once ABSPATH . 'wp-admin/includes/admin.php';
             $pagenow = $self = 'index.php';

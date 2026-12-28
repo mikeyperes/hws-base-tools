@@ -83,6 +83,14 @@ final class Commands {
     public function report(array $args, array $options): void {
         self::authorize();
         $page = (int) ($options['page'] ?? 1);
+        // Summary: Let plugins register admin menus, then build them after WordPress finishes loading.
+        // Issue: The CLI admin context builds menus at the start of init, before some plugin editors exist.
+        // Solution: Bootstrap one normal CLI process with the admin flag, keeping the site and caller.
+        // Test: AiPolicyTest checks the one-time report bootstrap and forwarding of the page number.
+        if (!defined('WP_ADMIN')) {
+            \WP_CLI::runcommand('hws ai report --page=' . $page . ' --exec=' . escapeshellarg('define("WP_ADMIN", true);'));
+            return;
+        }
         try {
             $pages = SiteReport::pages(SiteReport::inventory());
             if (!isset($pages[$page - 1])) {

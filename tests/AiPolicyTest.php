@@ -194,6 +194,8 @@ final class AiPolicyTest {
         class_alias(get_class($error), 'WP_Error');
         $console = new class {
             public static string $line = '';
+            /** Record the admin bootstrap without starting a process in this offline harness. */
+            public static function runcommand(string $command): void { self::$line = $command; }
             /** Capture command output without printing JSON into the test runner. */
             public static function line(string $line): void { self::$line = $line; }
             /** Fail the test on unexpected command errors. */
@@ -221,6 +223,10 @@ final class AiPolicyTest {
         expect_true($created['role'] === Roles::ADMIN && $again['role'] === Roles::ADMIN && count(Roles::all()) === 1 && count($role['history']) === 1, 'AI enable is idempotent');
         expect_true(Access::effective($role) === ['manage_options'], 'AI Administrator inherits allowed capabilities only');
         $command = new Commands();
+        $command->report([], ['page' => 2]);
+        expect_true(str_starts_with(\WP_CLI::$line, 'hws ai report --page=2 --exec=')
+            && str_contains(\WP_CLI::$line, 'define("WP_ADMIN", true)'),
+            'AI report boots admin plugins in one separate WP-CLI invocation with the selected page');
         $args = [Roles::ADMIN, $root . '/docs/ai-hipaa.json'];
         $command->apply($args, ['dry-run' => true, 'revision' => 1]);
         expect_true(json_decode(\WP_CLI::$line, true)['dry_run'] && count(Roles::logger()->all()) === 1 && Roles::definition(Roles::ADMIN) === $role, 'AI server dry run writes no policy, history or events');

@@ -76,7 +76,7 @@ Start the example from Administrator. General Settings, Menus and unrelated plug
 Supply a site administrator with `--user` for every command. Select one site per invocation with the WordPress path and, on a network, `--url`. The role must already exist. These commands are available before any AI account exists.
 
 ```bash
-wp hws ai report --context=admin --user="$admin" > inventory.json
+wp hws ai report --user="$admin" > inventory.json
 # Review inventory.json and save only the intended denials as rules.json.
 role=hws_ai_administrator
 revision=$(wp hws ai read "$role" --revision --user="$admin")
@@ -84,6 +84,8 @@ wp hws ai apply "$role" rules.json --dry-run --revision="$revision" --user="$adm
 wp hws ai apply "$role" rules.json --revision="$revision" --user="$admin"
 wp hws ai read "$role" --user="$admin" > saved.json
 ```
+
+Run the report with standard WP-CLI and active plugins. It starts an admin-aware CLI process with the same site and administrator and collects the menus after initialization. Avoid the separate `--context=admin` flag, which can load menus before plugin setup finishes. A hosting wrapper that skips plugins will not register these commands.
 
 The report is a **deny list of candidates**. Applying it unchanged can close the entire dashboard. It lists installed plugins, menu targets visible in the selected admin context, content types, known form identifiers, site-prefixed tables and enabled role abilities. It reads form definitions, never submissions. Other form builders, unregistered dashboards, nonstandard table prefixes and capabilities generated only at request time require separate review. Unsupported names are reported on stderr. Large inventories split into valid documents. Use `--page=2` and later pages to review all names, then combine the selected restrictions into one file. Each upload replaces the previous document.
 
