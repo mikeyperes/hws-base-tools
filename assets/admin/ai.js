@@ -141,9 +141,9 @@
     }
 
     // Summary: Send the typed rules as a small text file.
-    // Issue: Server firewalls read form fields and refuse table names, addresses and words such as "administrator" in them.
+    // Issue: Server firewalls read form fields and can refuse words that rules contain, as they refused "administrator" in a role field.
     // Solution: A file part is not a form field, and the site already takes rules as an uploaded file, so nothing needs decoding.
-    // Test: signed-in browser outside the server, rules naming wp_users, export.php and /wp/v2/users.
+    // Test: signed-in browser outside the server, rules naming administrator, wp_users, export.php and /wp/v2/users.
     /** Collect a form for sending. */
     function pack(form) {
         const values = new FormData(form);
@@ -167,27 +167,32 @@
     function report(form, data) {
         const place = form.querySelector('[data-check-result]');
         const line = (text) => Object.assign(document.createElement('p'), {textContent: text});
-        const title = document.createElement('p');
-        title.append(Object.assign(document.createElement('strong'), {textContent: 'These rules can be saved. Nothing is saved yet.'}));
-        place.replaceChildren(title);
+        const title = (text) => {
+            const place = document.createElement('p');
+            place.append(Object.assign(document.createElement('strong'), {textContent: text}));
+            return place;
+        };
+        place.replaceChildren(title('These rules can be saved. Nothing is saved yet.'));
         if (data.converted) {
             form.elements.policy.value = data.text;
             place.append(line('The JSON file was turned into lines.'));
         }
-        // The site escapes this list. It is the same one the role shows after saving.
-        if (data.html) place.insertAdjacentHTML('beforeend', data.html);
-        else place.append(line('There is no rule in the box. The role can do what its starting role can do, except the permanent limits.'));
         if (data.warnings.length) {
             const list = Object.assign(document.createElement('ul'), {className: 'hws-ai-warnings'});
             list.append(...data.warnings.map((text) => Object.assign(document.createElement('li'), {textContent: text})));
-            place.append(line(data.warnings.length === 1 ? 'Look at this line first:' : 'Look at these lines first:'), list);
+            place.append(title(data.warnings.length === 1 ? 'Look at this line first' : 'Look at these lines first'), list);
         }
+        // The site escapes this list. It is the same one the role shows after saving.
+        if (data.html) {
+            place.append(title('What the rules do'));
+            place.insertAdjacentHTML('beforeend', data.html);
+        } else place.append(line('There is no rule in the box. The role can do what its starting role can do, except the permanent limits.'));
         place.classList.toggle('is-warning', data.warnings.length > 0);
         place.classList.toggle('is-success', !data.warnings.length);
         place.hidden = false;
         place.focus({preventScroll: true});
         place.scrollIntoView({block: 'nearest'});
-        press(form);
+        follow(form.elements.policy);
     }
 
     /** Check the rules in the box without saving them. */
@@ -204,7 +209,7 @@
         try {
             const {status, own} = await post('ai_save', values);
             if (!own) await explain(form, status, attempt);
-            else if (!own.success) refuse(form, own.data);
+            else if (!own.success) refuse(form, own.data, 'These rules cannot be saved yet');
             else report(form, own.data);
         } finally {
             working.reset(button);
@@ -217,18 +222,21 @@
         const place = fold.querySelector('[data-names]');
         if (!place || place.childElementCount) return;
         place.append(document.getElementById('hws-ai-names').content.cloneNode(true));
-        press(fold.closest('form'));
+        follow(fold.closest('[data-rules]').querySelector('textarea'));
     }
 
-    /** Mark every listed name that is a line in the box. */
-    function press(form) {
-        const lines = new Set(form.elements.policy.value.split('\n').map((line) => line.trim()));
-        form.querySelectorAll('[data-rule]').forEach((name) => name.setAttribute('aria-pressed', String(lines.has(name.dataset.rule))));
+    /** Keep the line numbers and the marks in the list of names in step with the text in the box. */
+    function follow(box) {
+        const lines = box.value.split('\n').map((line) => line.trim());
+        box.closest('[data-rules]').querySelectorAll('[data-rule]').forEach((name) => name.setAttribute('aria-pressed', String(lines.includes(name.dataset.rule))));
+        const numbers = box.parentElement.querySelector('[data-lines]');
+        numbers.textContent = lines.map((line, index) => index + 1).join('\n');
+        numbers.scrollTop = box.scrollTop;
     }
 
     /** Add the selected name to the box as a rule, or take it out again. */
     function choose(name) {
-        const box = name.form.elements.policy;
+        const box = name.closest('[data-rules]').querySelector('textarea');
         const {rule} = name.dataset;
         const lines = box.value.trimEnd().split('\n').filter((line, index, all) => all.length > 1 || line);
         box.value = [...(name.getAttribute('aria-pressed') === 'true' ? lines.filter((line) => line.trim() !== rule) : [...lines, rule]), ''].join('\n');
@@ -263,11 +271,11 @@
     }
 
     /** Place a refusal under its field, or above the button when it concerns the whole form. */
-    function refuse(form, data) {
+    function refuse(form, data, title = 'Nothing was saved') {
         const lines = data?.errors || [];
         const control = data?.field ? mark(form, data.field, lines) : null;
         const count = lines.length === 1 ? '1 problem' : `${lines.length} problems`;
-        notice.error(form.querySelector('[data-hpc-dynamic-notice]'), 'Nothing was saved',
+        notice.error(form.querySelector('[data-hpc-dynamic-notice]'), title,
             control ? `Fix ${count} above and try again.` : data?.message || 'The request was refused. Reload the page and try again.');
         if (control) control.focus();
     }
@@ -367,7 +375,7 @@
     }
 
     /** Open the fold a link points at before the browser scrolls to it. */
-    function follow(event, link) {
+    function jump(event, link) {
         const target = document.getElementById(link.hash.slice(1));
         if (!target || !root.contains(target)) return;
         event.preventDefault();
@@ -380,7 +388,7 @@
     /** Delegate clicks, so every role's forms work without their own scripts. */
     function click(event) {
         const link = event.target.closest('a[href^="#"]');
-        if (link) follow(event, link);
+        if (link) jump(event, link);
         const button = event.target.closest('button');
         if (!button) return;
         if (button.hasAttribute('data-save-ai')) button.form.requestSubmit();
@@ -413,13 +421,15 @@
     });
     root.addEventListener('input', (event) => {
         recheck(event.target);
-        if (event.target.tagName !== 'TEXTAREA' || !event.target.form) return;
+        if (event.target.name !== 'policy' || event.target.tagName !== 'TEXTAREA') return;
         conceal(event.target.form);
-        press(event.target.form);
+        follow(event.target);
     });
-    // Opening a fold is announced on the fold alone, so it is caught on its way down.
+    // Opening a fold and scrolling a box are announced on that part alone, so they are caught on their way down.
+    root.addEventListener('scroll', ({target}) => { if (target.name === 'policy') target.parentElement.querySelector('[data-lines]').scrollTop = target.scrollTop; }, true);
     root.addEventListener('toggle', (event) => { if (event.target.matches('.hws-ai-names') && event.target.open) list(event.target); }, true);
     window.addEventListener('pagehide', forget);
+    root.querySelectorAll('[data-rules] textarea').forEach(follow);
     recipient();
     arrive();
 })();

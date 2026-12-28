@@ -1,3 +1,8 @@
+# 13.83.1 - 2026-12-28
+
+- Make “Names on this site” add the selected name to the box. The list stood outside the form, so selecting a name did nothing.
+- Number the lines of the block rules box, and show the lines to look at first after a check.
+
 # 13.83.0 - 2026-12-28
 
 - Add a “Block rules” box to every AI role. It shows the rules in force as lines, such as `plugin: gravityforms`, and takes typed or pasted lines, notes starting with `#`, or a JSON rules file, which it turns into lines.

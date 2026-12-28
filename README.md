@@ -27,7 +27,7 @@ The tab is one column. While AI access is off it shows the toggle and one line. 
 
 Every form sends a role as a code worked out from its identifier (`RoleChoice::code()`), because server firewalls refuse a `role` field that contains the word "administrator". Codes exist only in the forms: saved roles, users and server commands keep the identifiers. A code the site does not know is refused with a request to reload the page.
 
-The rules box sends its text as a small text file (`rules.txt` in the `policy` field), the way an uploaded rules file arrives. Firewalls read form fields and refuse table names and addresses in them, and a file part is not a form field.
+The rules box sends its text as a small text file (`rules.txt` in the `policy` field), the way an uploaded rules file arrives. Firewalls read form fields and can refuse words that rules contain, such as "administrator", and a file part is not a form field.
 
 When the answer does not come from this plugin, the screen says why above the button. An answer code from 400 to 499 means the request was turned away and nothing was saved. After a server error, an unreadable answer or a lost connection, the screen asks the site (`hws_base_tools_ai_outcome`) and says whether the change was saved, was not saved, is still running, or could not be checked. Each change carries a random number that its activity entries keep for this question.
 
@@ -119,7 +119,7 @@ exports: blocked
 
 A line starting with `#` is a note. Notes, empty lines and the order are kept with each version and come back on restore. Notes are never shown to an AI account. The JSON field name also works as the kind (`plugins: gravityforms`).
 
-**Check rules** saves nothing. It lists what will be blocked in plain words and names each wrong line by its number. It warns when a plugin, table, content type or item is not on the site, with the nearest name if there is one. Such a rule is kept, because it starts to work once the name exists. **Save rules** runs the same check and applies the rules at once to every AI user with the role, including open sessions and app keys. Saving a box without rules asks first.
+**Check rules** saves nothing. It lists what will be blocked in plain words and names each wrong line by its number. It warns when a plugin, table, content type or item is not on the site, with the nearest name if there is one. Such a rule is kept, because it starts to work once the name exists. **Save rules** runs the same check and applies the rules at once to every AI user with the role, including open sessions and app keys. Saving a box without rules asks first. The numbers beside the box are the line numbers the messages use.
 
 “Names on this site” under the box lists the plugins, admin screens, content types, forms and tables found here. Selecting one adds or removes its line.
 
