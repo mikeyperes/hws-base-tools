@@ -1,3 +1,7 @@
+# 13.82.3 - 2026-12-28
+
+- Scroll to the top of the green result box, so “✓ AI user created” is on screen. The page used to stop below that line.
+
 # 13.82.2 - 2026-12-28
 
 - Show the result of creating an AI user or an app key in green, starting with “✓ AI user created” or “✓ App key created”. It was amber like a warning although it had worked. Only a failed email of the sign-in details still shows as a warning, on its own line.

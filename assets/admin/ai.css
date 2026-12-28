@@ -74,7 +74,7 @@
 #hws-ai .hws-ai-tools{align-items:flex-start;display:flex;flex-direction:column;gap:10px;margin:-6px 0 20px}
 #hws-ai .hws-ai-send{margin:0 0 18px}
 /* The result box takes its green from Core's success notice. The borders inside it repeat that notice's border colour. */
-#hws-ai .hws-ai-secret{display:block;margin:0;padding:18px}
+#hws-ai .hws-ai-secret{display:block;margin:0;padding:18px;scroll-margin-top:50px}
 #hws-ai .hws-ai-secret h4{color:var(--hpc-green);font-size:16px;margin-top:0}
 #hws-ai .hws-ai-next{color:var(--hpc-ink);font-size:14px;font-weight:600;margin-bottom:4px}
 #hws-ai .hws-ai-secret .hws-ai-tools{margin:0}

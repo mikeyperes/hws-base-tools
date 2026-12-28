@@ -126,7 +126,12 @@
         form.after(secret);
         opened = row(data);
         secret.hidden = false;
-        secret.focus();
+        // Summary: Show the result from its first line.
+        // Issue: The box is taller than the screen, so focusing it scrolled past its heading and hid that the change had worked.
+        // Solution: Focus without scrolling, then scroll to the top of the box. Its scroll margin keeps it clear of the toolbar.
+        // Test: signed-in browser, "Create an AI user", the heading is on screen at desktop and phone width.
+        secret.focus({preventScroll: true});
+        secret.scrollIntoView({block: 'start'});
     }
 
     /** Ask before a change that takes access away or gives more power. */
