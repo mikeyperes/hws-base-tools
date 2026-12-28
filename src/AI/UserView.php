@@ -139,12 +139,15 @@ final class UserView {
     /**
      * Keep one place for what is shown once. The script moves it beside the form that produced it and sets data-kind:
      * "browser" shows the sign-in details for the person and a message without them, "key" shows the message with an app key.
+     * The box is Core's success notice, because the account or key exists. Only a failed email shows as a warning in it.
      */
     public static function handover(): string {
-        return '<div class="hws-ai-secret" data-secret data-kind="key" tabindex="-1" role="group" aria-labelledby="hws-ai-secret-title" hidden>'
-            . '<h4 id="hws-ai-secret-title"><span data-for="browser">Sign in for your AI assistant, then give it the message</span><span data-for="key">Copy this message and paste it to your AI assistant</span></h4>'
+        return '<div class="hws-ai-secret hpc-dynamic-notice is-success" data-secret data-kind="key" tabindex="-1" role="group" aria-labelledby="hws-ai-secret-title" hidden>'
+            . '<h4 id="hws-ai-secret-title"><span aria-hidden="true">✓</span> <span data-made="user">AI user created</span><span data-made="key">App key created</span></h4>'
+            . '<p data-mail="sent">Email accepted for delivery.</p><p class="hpc-dynamic-notice is-warning" data-mail="failed">Email failed. Copy the password now.</p><p data-note></p>'
+            . '<p class="hws-ai-next"><span data-for="browser">Sign in for your AI assistant, then give it the message</span><span data-for="key">Copy this message and paste it to your AI assistant</span></p>'
             . '<p data-for="browser">The sign-in details are shown once. Closing them or leaving this page removes them for good.</p>'
-            . '<p data-for="key">It holds the sign-in details and is shown once. Closing it or leaving this page removes it for good.</p><p data-mail></p>'
+            . '<p data-for="key">It holds the sign-in details and is shown once. Closing it or leaving this page removes it for good.</p>'
             . '<section class="hws-ai-part" data-for="browser" aria-labelledby="hws-ai-self-title"><h5 id="hws-ai-self-title">For you</h5><ol class="hpc-steps">'
             . '<li>Open a separate Chrome profile that you keep for the AI. To make one, select your profile picture at the top right of Chrome. In your usual profile, the assistant may be using your own administrator sign-in.</li>'
             . '<li>In that profile, open the sign-in page and sign in yourself with the details below. Never paste the password into a chat.</li>'

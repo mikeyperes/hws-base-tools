@@ -73,19 +73,21 @@
 #hws-ai .hws-ai-example p{margin:0 0 8px}
 #hws-ai .hws-ai-tools{align-items:flex-start;display:flex;flex-direction:column;gap:10px;margin:-6px 0 20px}
 #hws-ai .hws-ai-send{margin:0 0 18px}
-#hws-ai .hws-ai-secret{background:#fff8e8;border:1px solid #f0d58a;border-left:4px solid var(--hpc-amber);border-radius:8px;padding:18px}
-#hws-ai .hws-ai-secret h4{margin-top:0}
+/* The result box takes its green from Core's success notice. The borders inside it repeat that notice's border colour. */
+#hws-ai .hws-ai-secret{display:block;margin:0;padding:18px}
+#hws-ai .hws-ai-secret h4{color:var(--hpc-green);font-size:16px;margin-top:0}
+#hws-ai .hws-ai-next{color:var(--hpc-ink);font-size:14px;font-weight:600;margin-bottom:4px}
 #hws-ai .hws-ai-secret .hws-ai-tools{margin:0}
 /* The result without an app key: one white part for the person and one for the assistant. */
 #hws-ai .hws-ai-secret[data-kind=browser] [data-for=key],#hws-ai .hws-ai-secret[data-kind=key] [data-for=browser]{display:none}
-#hws-ai .hws-ai-secret[data-kind=browser] .hws-ai-part{background:#fff;border:1px solid #f0d58a;border-radius:8px;margin:0 0 14px;padding:16px}
+#hws-ai .hws-ai-secret[data-kind=browser] .hws-ai-part{background:#fff;border:1px solid #ccefd7;border-radius:8px;margin:0 0 14px;padding:16px}
 #hws-ai .hws-ai-secret h5{color:var(--hpc-ink);font-size:14px;margin:0 0 8px}
 #hws-ai .hws-ai-detail{margin:0 0 16px}
 #hws-ai .hws-ai-detail:last-child{margin-bottom:0}
 #hws-ai .hws-ai-detail>span{color:var(--hpc-ink);display:block;font-size:13px;font-weight:700}
 #hws-ai .hws-ai-secret .hws-ai-detail output{display:block;margin:4px 0 8px}
-#hws-ai .hws-ai-secret output{background:#fff;border:1px solid #d9c27a;border-radius:6px;color:var(--hpc-ink);display:inline-block;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-top:4px;padding:6px 10px;user-select:all}
-#hws-ai .hws-ai-secret textarea{background:#fff;border:1px solid #d9c27a;border-radius:6px;color:var(--hpc-ink);display:block;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0 0 14px;max-width:none;padding:12px;width:100%}
+#hws-ai .hws-ai-secret output{background:#fff;border:1px solid #ccefd7;border-radius:6px;color:var(--hpc-ink);display:inline-block;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-top:4px;padding:6px 10px;user-select:all}
+#hws-ai .hws-ai-secret textarea{background:#fff;border:1px solid #ccefd7;border-radius:6px;color:var(--hpc-ink);display:block;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:0 0 14px;max-width:none;padding:12px;width:100%}
 #hws-ai .hws-ai-secret .hws-ai-tools+p{margin-top:16px}
 #hws-ai .hws-ai-secret p+.hws-ai-tools,#hws-ai .hws-ai-secret div+.hws-ai-tools,#hws-ai .hws-ai-secret .hws-ai-tools+.hws-ai-tools{margin-top:14px}
 #hws-ai .hpc-button{min-height:38px;align-items:center}

@@ -1,3 +1,7 @@
+# 13.82.2 - 2026-12-28
+
+- Show the result of creating an AI user or an app key in green, starting with “✓ AI user created” or “✓ App key created”. It was amber like a warning although it had worked. Only a failed email of the sign-in details still shows as a warning, on its own line.
+
 # 13.82.1 - 2026-12-28
 
 - Put the username on a line of its own in the message for an assistant in a web browser, so no full stop looks like part of it.

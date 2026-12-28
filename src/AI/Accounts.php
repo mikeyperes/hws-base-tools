@@ -48,7 +48,6 @@ final class Accounts {
             throw new \InvalidArgumentException('Could not create the account. Check that the username and email are available.');
         }
         Roles::log('AI user created', ['id' => $id, 'role' => $slug]);
-        $message = 'Account created.';
         if ($mail) {
             try {
                 $sent = wp_mail($recipient, 'Your WordPress sign-in details', wp_login_url() . "\nUsername: $login\nPassword: $password");
@@ -56,8 +55,7 @@ final class Accounts {
                 $sent = false;
             }
             Roles::log($sent ? 'AI sign-in details emailed' : 'AI sign-in email failed', ['address' => $recipient]);
-            $message .= $sent ? ' Email accepted for delivery.' : ' Email failed. Copy the password now.';
         }
-        return ['message' => $message, 'user' => $id, 'login' => $login, 'mail' => $mail ? ($sent ? 'sent' : 'failed') : 'off'];
+        return ['user' => $id, 'login' => $login, 'mail' => $mail ? ($sent ? 'sent' : 'failed') : 'off'];
     }
 }

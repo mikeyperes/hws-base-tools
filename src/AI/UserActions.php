@@ -30,7 +30,7 @@ final class UserActions {
             try {
                 $key = AppKeys::create($user);
             } catch (\InvalidArgumentException $error) {
-                $result['message'] .= ' ' . $error->getMessage();
+                $result['message'] = $error->getMessage();
             }
         }
         return $result + self::handover($user, $key);
@@ -69,7 +69,7 @@ final class UserActions {
     /** Make an app key and the message that carries it. */
     private static function key(array $input): array {
         $user = RestrictedUsers::find($input);
-        return ['user' => $user->ID, 'message' => 'App key created.'] + self::handover($user, AppKeys::create($user));
+        return ['user' => $user->ID] + self::handover($user, AppKeys::create($user));
     }
 
     /** Delete one app key. */

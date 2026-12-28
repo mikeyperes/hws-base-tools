@@ -106,11 +106,16 @@
     function present(form, values, data) {
         const password = values.get('password') || '';
         secret.dataset.kind = data.kind;
-        secret.querySelector('[data-mail]').textContent = data.message;
+        // Only a new account comes with a password. A key made for an existing user has none.
+        secret.querySelectorAll('[data-made]').forEach((title) => { title.hidden = title.dataset.made !== (password ? 'user' : 'key'); });
+        secret.querySelectorAll('[data-mail]').forEach((line) => { line.hidden = line.dataset.mail !== data.mail; });
+        // The site only adds a message when the account was made without the app key that was asked for.
+        const note = secret.querySelector('[data-note]');
+        note.textContent = data.message || '';
+        note.hidden = !data.message;
         put('message', data.handover);
         put('username', data.login || '');
         put('password', password);
-        // A key made for an existing user comes without a password.
         secret.querySelector('[data-login]').hidden = !password;
         form.reset();
         if (password) {
