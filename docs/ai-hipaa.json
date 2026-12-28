@@ -13,6 +13,14 @@
     "delete_private_posts",
     "delete_private_pages"
   ],
+  "plugins": [
+    "gravityforms",
+    "wpforms"
+  ],
+  "tables": [
+    "wp_gf_entry",
+    "wp_gf_entry_meta"
+  ],
   "screens": [
     "users.php",
     "tools.php",
@@ -21,7 +29,8 @@
     "profile.php",
     "user-edit.php",
     "export-personal-data.php",
-    "erase-personal-data.php"
+    "erase-personal-data.php",
+    "patient-*"
   ],
   "menus": [
     "gf_edit_forms",
@@ -31,7 +40,8 @@
     "flamingo_inbound",
     "wpforms-entries",
     "gf_entries",
-    "gf_export"
+    "gf_export",
+    "gf_*"
   ],
   "post_types": [
     "patient",
@@ -76,7 +86,8 @@
     "query-attachments",
     "autocomplete-user",
     "get-users",
-    "wp-privacy-erase-personal-data"
+    "wp-privacy-erase-personal-data",
+    "gform_*"
   ],
   "exports": true,
   "file_editing": true

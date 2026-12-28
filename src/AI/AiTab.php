@@ -23,6 +23,10 @@ final class AiTab {
         echo '<div class="hpc-ui hpc-stack" id="hws-ai" data-url="' . esc_url($url) . '" data-nonce="' . esc_attr(wp_create_nonce('hws_base_tools_ai')) . '">';
         echo DynamicNotice::render(['id' => 'hws-ai-result']);
         echo CoreUi::card(['title' => 'AI access', 'body_html' => self::start(count($roles), $users)]);
+        if (!isset($roles[Roles::ADMIN])) {
+            echo FormView::open('hws-ai-enable', 'Enable AI access')
+                . FormView::close('enable', 'Enable AI access', 'Enabling…');
+        }
         echo '<section id="hws-ai-roles">' . CoreUi::card(['title' => 'AI roles', 'body_html' => self::roles($roles, $counts)]) . '</section>';
         self::section('hws-ai-create', 'Create an AI role', RoleView::editor(), !$roles);
         self::section('hws-ai-user', 'Create an AI user', self::user($roles), $roles && !$users);

@@ -23,9 +23,11 @@ final class Guide {
     /** File field => [what it does, what it accepts, a short example]. */
     private const FIELDS = [
         'version' => ['The file format. The only required field.', 'The number 1.', '1'],
-        'grant' => ['Adds abilities the starting role lacks.', 'Ability names from the list below.', '["manage_options"]'],
+        'grant' => ['Adds abilities to custom roles. Leave empty for AI Administrator.', 'Ability names from the list below.', '["manage_options"]'],
         'deny' => ['Removes abilities. This always wins over grant.', 'Ability names: letters, digits, _ and -.', '["activate_plugins"]'],
-        'screens' => ['Closes admin screens, in the menu and by address.', 'A file name or page name from the screen’s address.', '["users.php"]'],
+        'plugins' => ['Closes a plugin and prevents switching it on or off.', 'Folder names from the site report.', '["gravityforms"]'],
+        'tables' => ['Refuses database queries naming these tables.', 'Full table names with this site’s prefix.', '["wp_gf_entry"]'],
+        'screens' => ['Closes admin screens, in the menu and by address.', 'Use an exact file or page name, or end a name start with *.', '["users.php", "gf_*"]'],
         'menus' => ['Same as screens, for menu pages.', 'The same names as screens.', '["gf_entries"]'],
         'post_types' => ['Hides whole content types.', 'Type names in lowercase, up to 20 characters.', '["patient"]'],
         'post_ids' => ['Hides single items and everything under them.', 'Numbers above zero.', '[12, 40]'],
@@ -33,7 +35,7 @@ final class Guide {
         'user_data' => ['Hides details about people. Any one value also closes profiles, authors and comments.', 'list, emails or personal.', '["emails"]'],
         'options' => ['Blocks reading and changing named settings.', 'Setting names: letters, digits, _ and -.', '["blogdescription"]'],
         'rest' => ['Closes data addresses and everything below them.', 'A path starting with /, without /wp-json.', '["/wp/v2/comments"]'],
-        'ajax' => ['Blocks background actions.', 'Exact action names.', '["get-comments"]'],
+        'ajax' => ['Blocks background actions.', 'An exact name or a name start ending in *.', '["get-comments", "gf_*"]'],
         'exports' => ['Blocks bulk exports. Hiding any content, form, person or setting blocks them too.', 'true or false.', 'true'],
         'file_editing' => ['States that file editing is blocked. It always is.', 'Only true.', 'true'],
     ];
@@ -53,7 +55,8 @@ final class Guide {
     /** Fold the three guides separately, so only the wanted one takes space. */
     public static function instructions(): string {
         return self::fold('How to create an AI role', self::steps([
-            'Open “Create an AI role” and enter a name.',
+            'Select “Enable AI access” for a dedicated AI Administrator role. It follows this site’s Administrator abilities except the permanent limits and your restrictions. It creates no user.',
+            'For a different role, open “Create an AI role” and enter a name.',
             'Choose the starting role. The AI begins with everything that role can do on this site, including abilities added by plugins.',
             'Add a restriction file if the AI must not see or change something. Start from the example.',
             'Select “Create role”, then open the role and read what it can and cannot do.',
@@ -77,12 +80,15 @@ final class Guide {
 
     /** Describe the file field by field, then give the complete example and the names it may use. */
     private static function file(): string {
-        $html = '<p>The file is plain text in JSON form, saved with a simple name such as my-rules.json. Only version is required. A field you leave out changes nothing.</p><h4>Fields</h4><dl class="hws-ai-fields">';
+        $html = '<p>The file is plain text in JSON form, saved with a simple name such as my-rules.json. Only version is required. A replacement removes any earlier file rules you leave out. Permanent limits always remain.</p><h4>Fields</h4><dl class="hws-ai-fields">';
         foreach (self::FIELDS as $name => [$does, $accepts, $example]) {
             $html .= '<dt><code>' . esc_html($name) . '</code></dt><dd>' . esc_html($does) . '<br><span>Accepts: ' . esc_html($accepts) . '</span><br><span>Example: <code>' . esc_html($example) . '</code></span></dd>';
         }
         $html .= '</dl><h4>File rules</h4><ul class="hws-ai-list"><li>Up to 64 KB, with letters, digits, _ and - in the file name.</li><li>Up to 256 values in a list, with no value repeated.</li>'
             . '<li>No comments, backslashes, angle brackets or extra fields.</li><li>If anything is wrong, nothing is saved and each problem is listed.</li></ul>'
+            . '<h4>Plugins and tables</h4><p>Use the plugin folder, not its display name. WordPress can identify registered screens, actions, data handlers and content types by their code. Shared permissions, aliases and indirect handlers can be ambiguous. Add exact denials for anything the plugin shares or delegates.</p>'
+            . '<p>While the AI is signed in, WordPress refuses reads and writes that mention a listed table, even inside a comment or text value. A core table can make whole screens unusable. Direct database connections, cached results, views that hide the table name, tasks without that account and queries before WordPress identifies the user need separate protection.</p>'
+            . '<h4>From the server</h4><p>Run <code>wp hws ai report --context=admin --user=&lt;administrator&gt;</code> on the site. The report lists everything it can find as blocked. Keep only what the AI must lose. Check with <code>wp hws ai apply &lt;role&gt; &lt;file&gt; --dry-run</code>, remove <code>--dry-run</code> to save, then use <code>wp hws ai read &lt;role&gt;</code>. Supply the administrator on every command. The ready-made role is <code>hws_ai_administrator</code>.</p>'
             . '<h4>Complete example</h4><p>This example hides patient records, forms and personal details. Choose Administrator as the starting role. Replace the sample content types with your own, and review it with your privacy officer. It is a starting point, not a compliance guarantee.</p>'
             . '<p>Public pages, direct file addresses and plugins that skip WordPress permission checks need their own protection.</p>'
             . self::download(self::example(), 'ai-hipaa.json', 'Download the example file')

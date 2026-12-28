@@ -97,6 +97,9 @@ final class RoleView {
     public static function editor(string $slug = '', array $role = []): string {
         $prefix = $slug === '' ? 'hws-ai-new' : 'hws-ai-edit-' . $slug;
         $bases = array_map(static fn($label) => [$label, 0], Roles::bases());
+        if ($slug === Roles::ADMIN) {
+            $bases = array_intersect_key($bases, ['administrator' => true]);
+        }
         $example = $slug === '' ? '<div class="hws-ai-example">' . Guide::download(Guide::example(), 'ai-hipaa.json', 'Download the example file')
             . '<p class="hpc-small">The example hides patient records, forms and personal details. It is a starting point, not a compliance guarantee.</p></div>' : '';
         return FormView::open($prefix, $slug === '' ? 'Create an AI role' : 'Edit ' . $role['name'])

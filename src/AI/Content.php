@@ -178,7 +178,7 @@ final class Content {
 
     /** Prevent creation of missing security settings while permitting unrelated network plugins. */
     public static function networkAdd($new, string $key) {
-        if ($key !== 'active_sitewide_plugins' || RestrictedPlugins::changed([], $new, true)) {
+        if ($key !== 'active_sitewide_plugins' || RestrictedPlugins::changed([], $new, true, Access::policy() ?? [])) {
             self::guardMutation($key);
         }
         return $new;
@@ -211,8 +211,8 @@ final class Content {
         // Issue: Saving settings and active_plugins was unconditionally suppressed.
         // Solution: Protect role definitions, personal options and the administrator's explicit denials.
         if ($policy && (self::privateOption($key, $policy)
-            || ($key === 'active_plugins' && RestrictedPlugins::changed($old, $new))
-            || ($key === 'active_sitewide_plugins' && RestrictedPlugins::changed($old, $new, true)))) {
+            || ($key === 'active_plugins' && RestrictedPlugins::changed($old, $new, false, $policy))
+            || ($key === 'active_sitewide_plugins' && RestrictedPlugins::changed($old, $new, true, $policy)))) {
             return $old;
         }
         return $new;

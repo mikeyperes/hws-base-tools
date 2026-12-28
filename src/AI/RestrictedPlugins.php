@@ -82,20 +82,30 @@ final class RestrictedPlugins {
         return $index;
     }
 
+    /** Add the selected role's folders without mutating the permanent index or other users. */
+    private static function selectors(string $channel, array $policy): array {
+        $selectors = self::index()[$channel];
+        foreach ($policy['plugins'] ?? [] as $folder) {
+            $slug = strtolower($folder);
+            $selectors[$channel === 'plugins' ? $slug : str_replace('_', '-', $slug)] = true;
+        }
+        return $selectors;
+    }
+
     /** Accept plugin basenames and WordPress REST identifiers with the .php suffix removed. */
-    public static function listed(string $file): bool {
+    public static function listed(string $file, array $policy = []): bool {
         $path = ltrim(str_replace('\\', '/', strtolower(rawurldecode($file))), '/');
         $slug = explode('/', $path)[0];
-        return isset(self::index()['plugins'][preg_replace('/\.php$/', '', $slug)]);
+        return isset(self::selectors('plugins', $policy)[preg_replace('/\.php$/', '', $slug)]);
     }
 
     /** Screen and action families use a separator boundary, never an arbitrary substring. */
-    public static function matches(string $channel, string $value): bool {
+    public static function matches(string $channel, string $value, array $policy = []): bool {
         if ($value === '') {
             return false;
         }
         $value = str_replace('_', '-', strtolower(ltrim($value, '/')));
-        foreach (self::index()[$channel] as $prefix => $_) {
+        foreach (self::selectors($channel, $policy) as $prefix => $_) {
             if ($value === (string) $prefix || (str_starts_with($value, (string) $prefix)
                 && str_contains('-/.&', $value[strlen((string) $prefix)]))) {
                 return true;
@@ -110,7 +120,7 @@ final class RestrictedPlugins {
     }
 
     /** Compare both old and new membership without blocking changes to unrelated plugins. */
-    public static function changed($old, $new, bool $network = false): bool {
+    public static function changed($old, $new, bool $network = false, array $policy = []): bool {
         if (!is_array($new)) {
             return true;
         }
@@ -118,7 +128,7 @@ final class RestrictedPlugins {
         $after = $network ? array_keys($new) : $new;
         foreach ([$before, $after] as $files) {
             foreach ($files as $file) {
-                if (!is_string($file) || (self::listed($file) && in_array($file, $before, true) !== in_array($file, $after, true))) {
+                if (!is_string($file) || (self::listed($file, $policy) && in_array($file, $before, true) !== in_array($file, $after, true))) {
                     return true;
                 }
             }
@@ -127,20 +137,20 @@ final class RestrictedPlugins {
     }
 
     /** Check both submitted sources so a POST field cannot mask a GET screen or bulk action. */
-    public static function blocked(array $input): bool {
+    public static function blocked(array $input, array $policy = []): bool {
         foreach (self::names('fields') as $key) {
             if (isset($input[$key])) {
                 return true;
             }
         }
         foreach (['page' => 'screens', 'option_page' => 'screens', 'action' => 'ajax', 'action2' => 'ajax'] as $key => $channel) {
-            if (isset($input[$key]) && (!is_string($input[$key]) || self::matches($channel, $input[$key]))) {
+            if (isset($input[$key]) && (!is_string($input[$key]) || self::matches($channel, $input[$key], $policy))) {
                 return true;
             }
         }
         foreach (['plugin', 'checked'] as $field) {
             foreach ((array) ($input[$field] ?? []) as $file) {
-                if (is_string($file) && self::listed($file)) {
+                if (is_string($file) && self::listed($file, $policy)) {
                     return true;
                 }
             }
@@ -149,41 +159,179 @@ final class RestrictedPlugins {
     }
 
     /** Catch additional endpoints registered by listed plugins under unrelated names. */
-    public static function owns($callback): bool {
+    public static function owns($callback, array $policy = []): bool {
+        $file = self::callbackFile($callback);
+        return $file !== '' && self::listed($file, $policy);
+    }
+
+    /** Resolve a callable to its real WordPress plugin basename, including registered symlinks. */
+    private static function callbackFile($callback): string {
         if (!is_callable($callback)) {
-            return false;
+            return '';
         }
         try {
             $file = (new \ReflectionFunction(\Closure::fromCallable($callback)))->getFileName();
         } catch (\Throwable $error) {
-            return false;
+            return '';
         }
-        $root = WP_PLUGIN_DIR . '/';
-        return $file && str_starts_with($file, $root) && self::listed(substr($file, strlen($root)));
+        if (!$file) {
+            return '';
+        }
+        if (str_starts_with($file, WP_PLUGIN_DIR . '/')) {
+            return substr($file, strlen(WP_PLUGIN_DIR) + 1);
+        }
+        return function_exists('plugin_basename') && !str_starts_with($file, ABSPATH) ? plugin_basename($file) : '';
+    }
+
+    /** Resolve each registered handler once per inspection, regardless of the displayed page label. */
+    private static function hookFiles(string $hook): array {
+        global $wp_filter;
+        $files = [];
+        foreach ($wp_filter[$hook]->callbacks ?? [] as $callbacks) {
+            foreach ($callbacks as $handler) {
+                if ($file = self::callbackFile($handler['function'])) {
+                    $files[] = $file;
+                }
+            }
+        }
+        return $files;
     }
 
     /** Check the actual admin screen, AJAX or admin-post handler before dispatch. */
-    public static function guardHook(string $hook): void {
-        global $wp_filter;
-        foreach ($wp_filter[$hook]->callbacks ?? [] as $callbacks) {
-            foreach ($callbacks as $handler) {
-                if (self::owns($handler['function'])) {
-                    Requests::refuse();
-                }
+    public static function ownsHook(string $hook, array $policy): bool {
+        foreach (self::hookFiles($hook) as $file) {
+            if (self::listed($file, $policy)) {
+                return true;
             }
+        }
+        return false;
+    }
+
+    /** Refuse the handler before dispatch, including actions registered late. */
+    public static function guardHook(string $hook, array $policy): void {
+        if (self::ownsHook($hook, $policy)) {
+            Requests::refuse();
         }
     }
 
     /** Check screen callbacks after WordPress resolves the plugin page hook. */
     public static function screen(\WP_Screen $screen): void {
-        if (Access::role()) {
-            self::guardHook($screen->id);
+        if ($policy = Access::policy()) {
+            self::guardHook($screen->id, $policy);
+            self::guardHook('load-' . $screen->id, $policy);
+            if (!Requests::screen($screen->id, '', (string) $screen->post_type, $policy)) {
+                Requests::refuse();
+            }
         }
+    }
+
+    /** Remember the registering plugin, since WordPress's REST posts controller lives in Core. */
+    public static function registeredType(string $name, \WP_Post_Type $type): void {
+        if ($type->_builtin) {
+            return;
+        }
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 16) as $frame) {
+            $file = $frame['file'] ?? '';
+            if (str_starts_with($file, WP_PLUGIN_DIR . '/')) {
+                self::$owners[$name] = substr($file, strlen(WP_PLUGIN_DIR) + 1);
+                self::$contentCaps = null;
+                return;
+            }
+        }
+    }
+
+    // A plugin using a standard permission does not own that permission.
+    private const SHARED = ['read', 'manage_options', 'edit_theme_options', 'activate_plugins',
+        'manage_categories', 'upload_files', 'moderate_comments', 'list_users', 'customize',
+        'edit_posts', 'edit_pages', 'publish_posts', 'publish_pages', 'import', 'export'];
+
+    private static array $owners = [];
+    private static ?array $contentCaps = null;
+    private static array $menuCaps = [];
+
+    /** Record a non-shared menu permission for the plugin whose callback renders the page. */
+    public static function menuCapabilities(array $pages): void {
+        $owned = [];
+        $shared = [];
+        foreach ($pages as [$hook, $cap]) {
+            if (in_array($cap, self::SHARED, true)) {
+                continue;
+            }
+            $files = self::hookFiles($hook);
+            if (!$files) {
+                $shared[$cap] = true;
+            }
+            foreach ($files as $file) {
+                $owned[$cap][explode('/', $file)[0]] = $file;
+            }
+        }
+        self::$menuCaps = [];
+        foreach (array_diff_key($owned, $shared) as $cap => $files) {
+            if (count($files) === 1) {
+                self::$menuCaps[$cap] = reset($files);
+            }
+        }
+    }
+
+    /** Restrict the plugin's content through ordinary WordPress screens and collection APIs. */
+    public static function types(array $policy): array {
+        $types = self::names('types');
+        if (empty($policy['plugins'])) {
+            return $types;
+        }
+        foreach (self::$owners as $name => $file) {
+            if (self::listed($file, $policy)) {
+                $types[] = $name;
+            }
+        }
+        return $types;
+    }
+
+    /** Refuse dedicated plugin namespaces and custom content capabilities, keeping shared primitives. */
+    public static function denies(string $cap, array $policy): bool {
+        if (in_array($cap, self::names('caps'), true)) {
+            return true;
+        }
+        if (empty($policy['plugins']) || in_array($cap, self::SHARED, true)) {
+            return false;
+        }
+        if (isset(self::$menuCaps[$cap]) && self::listed(self::$menuCaps[$cap], $policy)) {
+            return true;
+        }
+        if (self::$contentCaps === null && self::$owners) {
+            $shared = self::SHARED;
+            foreach (get_post_types(['_builtin' => true], 'objects') as $type) {
+                $shared = array_merge($shared, array_values((array) $type->cap));
+            }
+            self::$contentCaps = [];
+            foreach (self::$owners as $type => $file) {
+                if ($object = get_post_type_object($type)) {
+                    foreach (array_diff((array) $object->cap, $shared) as $custom) {
+                        self::$contentCaps[$custom][] = $file;
+                    }
+                }
+            }
+        }
+        foreach (self::$contentCaps[$cap] ?? [] as $file) {
+            if (self::listed($file, $policy)) {
+                return true;
+            }
+        }
+        // WordPress keeps no owner for primitive abilities. Only infer a complete folder namespace.
+        $name = str_replace('_', '-', strtolower($cap));
+        foreach ($policy['plugins'] as $folder) {
+            $prefix = str_replace('_', '-', strtolower($folder));
+            if (str_starts_with($name, $prefix . '-') || str_ends_with($name, '-' . $prefix)
+                || str_contains($name, '-' . $prefix . '-')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Refuse activation callbacks before they can modify plugin data. */
     public static function changing(string $file): void {
-        if (Access::role() && self::listed($file)) {
+        if (($policy = Access::policy()) && self::listed($file, $policy)) {
             Requests::refuse();
         }
     }

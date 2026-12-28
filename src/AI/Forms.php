@@ -40,7 +40,7 @@ final class Forms {
 
     /** Cover form collections and entry post types even when opened via WordPress itself. */
     public static function types(array $policy): array {
-        $types = array_merge($policy['post_types'], RestrictedPlugins::names('types'));
+        $types = array_merge($policy['post_types'], RestrictedPlugins::types($policy));
         foreach ([
             'cf7' => ['wpcf7_contact_form', 'flamingo_inbound', 'flamingo_contact', 'cf7db', 'cf7_entry'],
             'wpforms' => ['wpforms', 'wpforms_log', 'wpforms_entries', 'wpforms_payment'],
@@ -63,6 +63,9 @@ final class Forms {
             return $output;
         }
         $id = (string) ($attributes['id'] ?? '');
+        if ($provider === 'core' && self::protected($policy, 'core', (string) ($attributes['list'] ?? 'default'))) {
+            return '';
+        }
         if ($provider === 'cf7' && function_exists('wpcf7_get_contact_form_by_hash') && !is_numeric($id)) {
             $form = wpcf7_get_contact_form_by_hash($id);
             if ($form && self::protected($policy, $provider, (string) $form->id())) {

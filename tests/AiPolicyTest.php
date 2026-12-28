@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace HWS\BaseTools\Tests;
 
-use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins};
+use HWS\BaseTools\AI\{Abilities, Access, Content, FieldError, Forms, Policy, Requests, RestrictedPlugins, Roles, SiteReport, TableGuard, Commands};
 
 /** Exercise production parsing, resource selectors and mandatory limits without touching live records. */
 final class AiPolicyTest {
     /** Verify the exact shipped example, strict failures and immutable capability ceilings. */
     public static function run(string $root): void {
-        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles'] as $name) {
+        foreach (['Abilities', 'Access', 'Content', 'FieldError', 'Forms', 'Policy', 'Requests', 'RestrictedPlugins', 'Roles', 'TableGuard', 'Commands', 'SiteReport'] as $name) {
             require_once $root . '/src/AI/' . $name . '.php';
         }
         $sample = Policy::parse(file_get_contents($root . '/docs/ai-hipaa.json'));
@@ -147,6 +147,110 @@ final class AiPolicyTest {
         ] as [$json, $field]) {
             self::reject($json, $field);
         }
+        self::extensions($root, $defaults);
+    }
+
+    /** Verify role-scoped selectors, inventory paging and version-one compatibility. */
+    private static function extensions(string $root, array $defaults): void {
+        $rules = Policy::parse('{"version":1,"plugins":["my-store"],"tables":["wp_private"],"screens":["pay*"],"menus":["orders*"],"ajax":["save_*","only"]}');
+        expect_true(!$defaults['plugins'] && !$defaults['tables'], 'AI old documents supply empty extension lists');
+        expect_true(!Requests::screen('payments.php', '', '', $rules) && !Requests::screen('admin.php', 'ordersNew', '', $rules), 'AI family names block matching pages');
+        expect_true(Requests::screen('repay.php', '', '', $rules) && Requests::ajax('only_more', $rules), 'AI exact names and non-prefix neighbors stay separate');
+        expect_true(!Requests::ajax('save_item', $rules) && !Requests::ajax('save_', $rules), 'AI action family covers the start and its descendants');
+        expect_true(!Requests::screen('admin.php', 'my_store-config', '', $rules) && !Requests::ajax('my_store_run', $rules), 'AI folder blocks screen and handler families');
+        expect_true(RestrictedPlugins::matches('rest', '/my-store/v1/items', $rules) && !RestrictedPlugins::matches('rest', '/my-store/v1/items', $defaults), 'AI REST exclusions never leak across roles');
+        expect_true(RestrictedPlugins::listed('my-store%2Fstart', $rules) && !RestrictedPlugins::listed('my-store-extra/main.php', $rules), 'AI folder identifiers have exact boundaries');
+        $file = 'my-store/start.php';
+        expect_true(RestrictedPlugins::changed([], [$file], false, $rules) && RestrictedPlugins::changed([$file => 1], [], true, $rules), 'AI site and network switching respect policy');
+        expect_true(RestrictedPlugins::blocked(['checked' => ['normal/a.php', $file]], $rules) && !RestrictedPlugins::blocked(['plugin' => $file], $defaults), 'AI bulk changes stay role-specific');
+        expect_true(Access::denied('manage_my_store', $rules) && !Access::denied('manage_options', $rules), 'AI denies plugin abilities and preserves shared settings');
+        expect_true(!Access::resolve(['my_store_view' => true], ['grant' => ['my_store_view']] + $rules, ['my_store_view']), 'AI grant cannot revive a blocked plugin');
+        expect_true(Access::noExport(['tables' => ['wp_private']] + $defaults), 'AI hidden tables close bulk export');
+        foreach (['plugins' => ['../x', 'x/y', '*'], 'tables' => ['a.b', 'x*', 'a b', str_repeat('x', 65)],
+            'screens' => ['*', 'pay*old'], 'menus' => ['a**'], 'ajax' => ['*save', 'a*b']] as $key => $bad) {
+            foreach ($bad as $name) {
+                self::reject(json_encode(['version' => 1, $key => [$name]], JSON_UNESCAPED_SLASHES), $key . '[0]');
+            }
+        }
+        $pages = SiteReport::pages(['plugins' => ['one','one'], 'tables' => array_map(static fn($n) => 'wp_table_' . $n, range(1, 257))]);
+        expect_true(count($pages) === 2 && count(Policy::parse($pages[0])['tables']) === 256 && count(Policy::parse($pages[1])['tables']) === 1, 'AI report emits valid complete inventory pages');
+        require_once $root . '/tests/ai-wordpress.php';
+        self::runtime($root, $rules);
+    }
+
+    /** Exercise actual role creation, command transport, activity records and SQL refusal in memory. */
+    private static function runtime(string $root, array $rules): void {
+        global $current_user, $wpdb, $wp_filter;
+        $current_user = new class {
+            public array $roles = ['administrator'];
+            public array $caps = ['administrator' => true];
+            public string $user_login = 'test_admin';
+        };
+        class_alias(get_class($current_user), 'WP_User');
+        $error = new class {
+            /** Retain the same error constructor shape as WordPress. */
+            public function __construct(public string $code = '', public string $message = '') {}
+        };
+        class_alias(get_class($error), 'WP_Error');
+        $console = new class {
+            public static string $line = '';
+            /** Capture command output without printing JSON into the test runner. */
+            public static function line(string $line): void { self::$line = $line; }
+            /** Fail the test on unexpected command errors. */
+            public static function error(string $message): void { throw new \RuntimeException($message); }
+        };
+        class_alias(get_class($console), 'WP_CLI');
+        $wpdb = new class {
+            public string $prefix = 'test_';
+            /** Only the role writer's advisory lock calls reach this fixture. */
+            public function prepare(string $query, string $lock): string { return $query; }
+            /** Simulate successful acquisition and release. */
+            public function get_var(string $query): int { return 1; }
+        };
+        $folder = basename($root);
+        $owned = ['plugins' => [$folder]] + $rules;
+        $wp_filter['unrelated_alias'] = (object) ['callbacks' => [[['function' => [Policy::class, 'parse']]]]];
+        expect_true(RestrictedPlugins::ownsHook('unrelated_alias', $owned) && !RestrictedPlugins::ownsHook('unrelated_alias', $rules), 'AI live callback ownership finds unrelated hook names');
+        RestrictedPlugins::menuCapabilities([['unrelated_alias', 'view_invoices'], ['unrelated_alias', 'manage_options']]);
+        expect_true(Access::denied('view_invoices', $owned) && !Access::denied('manage_options', $owned), 'AI menu ownership recognizes a dedicated permission');
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_POST = ['operation' => 'enable'];
+        $created = Roles::handle();
+        $again = Roles::handle();
+        $role = Roles::definition(Roles::ADMIN);
+        expect_true($created['role'] === Roles::ADMIN && $again['role'] === Roles::ADMIN && count(Roles::all()) === 1 && count($role['history']) === 1, 'AI enable is idempotent');
+        expect_true(Access::effective($role) === ['manage_options'], 'AI Administrator inherits allowed capabilities only');
+        $command = new Commands();
+        $args = [Roles::ADMIN, $root . '/docs/ai-hipaa.json'];
+        $command->apply($args, ['dry-run' => true, 'revision' => 1]);
+        expect_true(json_decode(\WP_CLI::$line, true)['dry_run'] && count(Roles::logger()->all()) === 1 && Roles::definition(Roles::ADMIN) === $role, 'AI server dry run writes no policy, history or events');
+        $command->apply($args, ['revision' => 1]);
+        $command->read([Roles::ADMIN], []);
+        $saved = Roles::definition(Roles::ADMIN);
+        expect_true(Policy::parse(\WP_CLI::$line) === $saved['policy'] && count($saved['history']) === 2 && $saved['history'][1]['file'] === 'ai-hipaa.json', 'AI server apply and read round-trip the actual example');
+        $events = Roles::logger()->all();
+        expect_true(count($events) === 3 && $events[2]->message === 'AI restriction file uploaded' && $events[2]->actor === 'test_admin', 'AI server changes use Core activity history');
+        foreach ([['{"version":1}', 1], ['{"version":1,"grant":["manage_options"]}', 2], ['{"version":1,"tables":["*"]}', 2]] as [$json, $revision]) {
+            expect_true(Roles::apply(Roles::ADMIN, 'test.json', $json, false, $revision) instanceof \WP_Error && Roles::definition(Roles::ADMIN) === $saved, 'AI stale, additive or invalid changes leave revisions intact');
+        }
+        $_POST = ['operation' => 'restore', 'role' => Roles::ADMIN, 'revision' => 2, 'source' => 1];
+        expect_true(Roles::handle()['revision'] === 3 && Roles::definition(Roles::ADMIN)['policy'] === $role['policy'], 'AI restore appends after command upload');
+        TableGuard::load([Roles::ADMIN => ['policy' => $rules]]);
+        $sql = 'DELETE FROM wp_private';
+        expect_true(TableGuard::filter($sql) === $sql, 'AI table guard leaves human administrators untouched');
+        $current_user->caps = [Roles::ADMIN => true];
+        $current_user->roles = [Roles::ADMIN];
+        expect_true(!Roles::admin() && Access::role()['base'] === 'administrator', 'AI account holds its own role and cannot administer AI');
+        foreach ([$sql, 'SELECT * FROM db.' . chr(96) . 'WP_PRIVATE' . chr(96), 'UPDATE wp_private SET x=1', 'SELECT * FROM wp_posts JOIN wp_private p USING(id)', 'DROP TABLE wp_private'] as $statement) {
+            expect_true(TableGuard::filter($statement) === '', 'AI table guard refuses ' . $statement);
+        }
+        $other = 'SELECT * FROM wp_private_extra';
+        expect_true(TableGuard::filter($other) === $other, 'AI similar table names stay usable');
+        $current_user->caps['administrator'] = true;
+        expect_true(!empty(Access::role()['locked']), 'AI Administrator locks mixed assignments');
+        $current_user->caps = ['hws_ai_other' => true];
+        expect_true(TableGuard::filter($sql) === $sql, 'AI table guard isolates roles');
+        unset($GLOBALS['current_user'], $GLOBALS['wpdb'], $GLOBALS['wp_filter']['unrelated_alias']);
     }
 
     /** A refusal must identify the specific field or structural fault. */

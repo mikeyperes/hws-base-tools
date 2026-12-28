@@ -55,11 +55,11 @@ final class Requests {
     /** Apply identical menu and direct-address checks, including custom post type screens. */
     public static function screen(string $file, string $page, string $type, array $policy): bool {
         $blocked = array_merge($policy['screens'], $policy['menus']);
-        if (RestrictedPlugins::matches('screens', $page) || RestrictedPlugins::matches('screens', $file)
-            || in_array($file, self::BLOCKED_SCREENS, true) || in_array($page, self::BLOCKED_SCREENS, true) || in_array($file, $blocked, true)
-            || in_array($page, $blocked, true) || Forms::blocked($page, $policy)
+        if (RestrictedPlugins::matches('screens', $page, $policy) || RestrictedPlugins::matches('screens', $file, $policy)
+            || in_array($file, self::BLOCKED_SCREENS, true) || in_array($page, self::BLOCKED_SCREENS, true) || Policy::matches($blocked, $file)
+            || Policy::matches($blocked, $page) || Forms::blocked($page, $policy)
             || (Access::noExport($policy) && preg_match('/(?:^|[_-])export(?:[_-]|$)/i', $page))
-            || in_array($type, Forms::types($policy), true) || in_array($type, $blocked, true)) {
+            || in_array($type, Forms::types($policy), true) || Policy::matches($blocked, $type)) {
             return false;
         }
         if ($file === 'export.php' && Access::noExport($policy)) {
@@ -96,8 +96,16 @@ final class Requests {
         if (!is_admin()) {
             return;
         }
-        if (RestrictedPlugins::blocked($_GET) || RestrictedPlugins::blocked($_POST) || !empty($_POST['htaccess_accept_changes'])) {
+        if (RestrictedPlugins::blocked($_GET, $policy) || RestrictedPlugins::blocked($_POST, $policy) || !empty($_POST['htaccess_accept_changes'])) {
             self::refuse();
+        }
+        // A POST value must not mask a different screen or action in the URL.
+        foreach ([$_GET, $_POST] as $input) {
+            if (!is_string($input['post_type'] ?? '') || !self::screen((string) $pagenow, $input['page'] ?? '', $input['post_type'] ?? '', $policy)
+                || (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true) && isset($input['action'])
+                    && !self::ajax($input['action'], $policy))) {
+                self::refuse();
+            }
         }
         $page = $_REQUEST['page'] ?? '';
         $type = $_REQUEST['post_type'] ?? '';
@@ -135,17 +143,29 @@ final class Requests {
             }
         }
         if (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true)) {
-            if (!self::ajax($action, $policy) || !self::signIn($action, wp_unslash($_POST), get_current_user_id())) {
+            if (!self::signIn($action, wp_unslash($_POST), get_current_user_id())) {
                 self::refuse();
             }
-            RestrictedPlugins::guardHook(($pagenow === 'admin-ajax.php' ? 'wp_ajax_' : 'admin_post_') . $action);
+            self::dispatch();
+        }
+    }
+
+    /** Catch handlers added after the early admin guard, before WordPress dispatches them. */
+    public static function dispatch(): void {
+        global $pagenow;
+        if (in_array($pagenow, ['admin-ajax.php', 'admin-post.php'], true) && ($policy = Access::policy())) {
+            $action = $_REQUEST['action'] ?? '';
+            if (!is_string($action) || !self::ajax($action, $policy)) {
+                self::refuse();
+            }
+            RestrictedPlugins::guardHook(($pagenow === 'admin-ajax.php' ? 'wp_ajax_' : 'admin_post_') . $action, $policy);
         }
     }
 
     /** Prevent user directory lookups, embedded data requests and unreviewed form exports. */
     public static function ajax(string $action, array $policy): bool {
-        if (RestrictedPlugins::matches('ajax', $action) || str_starts_with($action, 'hws_base_tools_ai_') || in_array($action, self::BLOCKED_ACTIONS, true)
-            || in_array($action, $policy['ajax'], true) || Forms::blocked($action, $policy)
+        if (RestrictedPlugins::matches('ajax', $action, $policy) || str_starts_with($action, 'hws_base_tools_ai_') || in_array($action, self::BLOCKED_ACTIONS, true)
+            || Policy::matches($policy['ajax'], $action) || Forms::blocked($action, $policy)
             || ($policy['user_data'] && preg_match('/(?:^|[-_])(?:users?|comments?|profile|personal-data)(?:[-_]|$)/i', $action))
             || (Access::noExport($policy) && stripos($action, 'export') !== false)
             || apply_filters('hws_base_tools_ai_deny_request', false, 'ajax', $action, $policy)) {
@@ -160,21 +180,41 @@ final class Requests {
     /** Hide blocked links from both levels of the WordPress menu. */
     public static function menus(): void {
         global $menu, $submenu;
-        if (!($policy = Access::policy())) {
+        $policy = Access::policy();
+        if (!empty($policy['plugins']) || (!$policy && ($_GET['tab'] ?? '') === 'ai' && Roles::admin())) {
+            $pages = [];
+            foreach (['' => (array) $menu] + (array) $submenu as $parent => $items) {
+                foreach ($items as $row) {
+                    $pages[] = [get_plugin_page_hookname($row[2], (string) $parent), $row[1]];
+                }
+            }
+            RestrictedPlugins::menuCapabilities($pages);
+        }
+        if (!$policy) {
             return;
         }
         foreach ((array) $menu as $row) {
-            if (!self::link($row[2], $policy)) {
+            if (!self::link($row[2], $policy) || self::pluginPage($row[2], '', $policy)) {
                 remove_menu_page($row[2]);
             }
         }
         foreach ((array) $submenu as $parent => $items) {
             foreach ($items as $row) {
-                if (!self::link($row[2], $policy)) {
+                if (!self::link($row[2], $policy) || self::pluginPage($row[2], (string) $parent, $policy)) {
                     remove_submenu_page($parent, $row[2]);
                 }
             }
         }
+    }
+
+    /** Inspect the actual menu callback even if the slug bears no resemblance to its folder. */
+    private static function pluginPage(string $slug, string $parent, array $policy): bool {
+        $hook = get_plugin_page_hookname($slug, $parent);
+        $owned = RestrictedPlugins::ownsHook($hook, $policy) || RestrictedPlugins::ownsHook('load-' . $hook, $policy);
+        if ($owned && ($slug === ($_GET['page'] ?? null) || $slug === ($_POST['page'] ?? null))) {
+            self::refuse();
+        }
+        return $owned;
     }
 
     /** Compare the target screen and type even when a menu uses URL parameters. */
@@ -182,6 +222,9 @@ final class Requests {
         parse_str((string) wp_parse_url($link, PHP_URL_QUERY), $args);
         $file = basename((string) wp_parse_url($link, PHP_URL_PATH));
         $page = (string) ($args['page'] ?? (str_ends_with($file, '.php') ? '' : $file));
+        if (!isset($args['page']) && str_contains($link, '/') && !str_contains($link, '://') && !str_starts_with($link, '/')) {
+            $page = (string) wp_parse_url($link, PHP_URL_PATH);
+        }
         return self::screen($file, $page, (string) ($args['post_type'] ?? ''), $policy);
     }
 
@@ -223,7 +266,7 @@ final class Requests {
                 return $denied;
             }
         }
-        if (RestrictedPlugins::matches('rest', $route)
+        if (RestrictedPlugins::matches('rest', $route, $policy)
             || apply_filters('hws_base_tools_ai_deny_request', false, 'rest', $route, $policy)
             || Forms::blocked($route, $policy) || str_starts_with($route, '/hws-base-tools/v1/ai')
             || (Access::noExport($policy) && preg_match('~(?:^|[/_-])exports?(?:[/_-]|$)~', $route))
@@ -240,8 +283,8 @@ final class Requests {
         if (preg_match('~^/wp/v2/(plugins|themes)(?:/|$)~', $route, $extension)
             && !in_array($request->get_method(), ['GET', 'HEAD', 'OPTIONS'], true)) {
             // WordPress allows status-only activation on existing plugins, never installation or removal here.
-            if (RestrictedPlugins::listed(substr($route, strlen('/wp/v2/plugins/')))
-                || (is_string($request['plugin']) && RestrictedPlugins::listed($request['plugin']))
+            if (RestrictedPlugins::listed(substr($route, strlen('/wp/v2/plugins/')), $policy)
+                || (is_string($request['plugin']) && RestrictedPlugins::listed($request['plugin'], $policy))
                 || $extension[1] !== 'plugins' || $route === '/wp/v2/plugins' || $request->get_method() === 'DELETE'
                 || !in_array($request['status'], ['active', 'inactive'], true)) {
                 return $denied;
@@ -308,9 +351,14 @@ final class Requests {
 
     /** Hide account and editor shortcuts for AI users. */
     public static function toolbar(\WP_Admin_Bar $bar): void {
-        if (Access::role()) {
+        if ($policy = Access::policy()) {
+            foreach ((array) $bar->get_nodes() as $node) {
+                if (!empty($node->href) && !self::link($node->href, $policy)) {
+                    $bar->remove_node($node->id);
+                }
+            }
             $bar->remove_node('new-user');
-            if (empty(Access::policy()['user_data'])) {
+            if (empty($policy['user_data'])) {
                 return;
             }
             foreach (['my-account', 'user-info', 'edit-profile', 'comments'] as $node) {

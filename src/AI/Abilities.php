@@ -86,8 +86,9 @@ final class Abilities {
         if (Access::noExport($policy)) {
             $rows[] = ['Exports', ['every bulk export is blocked'], false];
         }
-        foreach (['options' => 'Settings it cannot read or change', 'rest' => 'Data addresses it cannot use', 'ajax' => 'Background actions it cannot run'] as $key => $label) {
-            if ($policy[$key]) {
+        foreach (['plugins' => 'Plugins it cannot use or switch', 'tables' => 'Database tables it cannot query',
+            'options' => 'Settings it cannot read or change', 'rest' => 'Data addresses it cannot use', 'ajax' => 'Background actions it cannot run'] as $key => $label) {
+            if (!empty($policy[$key])) {
                 $rows[] = [$label, $policy[$key], true];
             }
         }

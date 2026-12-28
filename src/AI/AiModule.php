@@ -12,6 +12,9 @@ use HWS\BaseTools\PluginRuntime\PluginMetadata;
 final class AiModule implements ModuleInterface {
     /** Register hooks only. No roles, jobs, pages or options are created at activation. */
     public function register(): void {
+        if (defined('WP_CLI') && WP_CLI) {
+            \WP_CLI::add_command('hws ai', Commands::class);
+        }
         add_action('wp_roles_init', [Roles::class, 'register']);
         add_action('plugins_loaded', [self::class, 'boot'], 21);
         add_action('admin_enqueue_scripts', [self::class, 'assets']);
@@ -23,9 +26,14 @@ final class AiModule implements ModuleInterface {
 
     /** Roles may have initialized before this module. Refuse privileges even for orphaned assignments. */
     public static function boot(): void {
-        if (!Roles::all()) {
+        $roles = Roles::all();
+        if (!$roles && !is_multisite()) {
             return;
         }
+        TableGuard::load($roles);
+        add_filter('query', [TableGuard::class, 'filter'], PHP_INT_MAX);
+        add_action('switch_blog', [Roles::class, 'reloadTables'], PHP_INT_MAX, 0);
+        add_action('registered_post_type', [RestrictedPlugins::class, 'registeredType'], -PHP_INT_MAX, 2);
         if (isset($GLOBALS['wp_roles'])) {
             Roles::register(wp_roles());
         }
@@ -43,6 +51,7 @@ final class AiModule implements ModuleInterface {
         add_filter('authenticate', [Access::class, 'authenticate'], PHP_INT_MAX);
         add_action('init', [Requests::class, 'guard'], -PHP_INT_MAX);
         add_action('admin_init', [Requests::class, 'guard'], -PHP_INT_MAX);
+        add_action('admin_init', [Requests::class, 'dispatch'], PHP_INT_MAX);
         add_filter('rest_pre_dispatch', [Requests::class, 'rest'], -PHP_INT_MAX, 3);
         add_filter('rest_request_before_callbacks', [self::class, 'beforeCallback'], PHP_INT_MAX, 3);
         add_action('export_wp', [Requests::class, 'export'], -PHP_INT_MAX);
@@ -81,7 +90,8 @@ final class AiModule implements ModuleInterface {
 
     /** Recheck after the REST server resolves route parameters, including nested requests. */
     public static function beforeCallback($result, $handler, $request) {
-        if (Access::role() && RestrictedPlugins::owns($handler['callback'] ?? null)) {
+        if (($policy = Access::policy()) && (RestrictedPlugins::owns($handler['callback'] ?? null, $policy)
+            || RestrictedPlugins::owns($handler['permission_callback'] ?? null, $policy))) {
             return new \WP_Error('ai_forbidden', 'AI role access denied.', ['status' => 403]);
         }
         return Requests::rest($result, null, $request);

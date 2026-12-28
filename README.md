@@ -41,6 +41,10 @@ These apply to every AI account, with or without a file. A file cannot lift them
 
 An AI account can still set up two-factor sign-in for itself (`wf2fa_activate_2fa_self`). `wf2fa_activate_2fa_others` and `wfls_manage_passkey_others` are never available. Other settings follow the role and its file, including the site's general two-factor settings (`wf2fa_manage_settings`), which a file can deny.
 
+#### Enable AI access
+
+Select **Enable AI access** once to create **AI Administrator** (`hws_ai_administrator`). This dedicated role follows the enabled capabilities of this site's Administrator, including future changes, minus the permanent limits and its file. Its base is fixed and its file must have no grants. Enabling again preserves its policy and history. Installation alone creates no roles or accounts. The AI user creation form assigns only the selected AI role. Additional active assignments lock an AI Administrator account. Existing custom roles retain their bases and version 1 grants.
+
 #### How to create an AI role
 
 Open “Create an AI role”. Choose a unique name (1–80 bytes), a starting role and an optional JSON file. The example file can be downloaded under the file field, and every problem in a file is listed there, one per line. Save, open the role and read what it can and cannot do, then create a dedicated account. To change grants or denials, edit a copy of the example and upload the entire replacement. Editing without a file keeps the current rules. Restore copies an earlier policy into a new revision and preserves the current name and starting role. Move all assigned users under Users → All Users before deleting a role. Deleting it removes its history.
@@ -55,13 +59,45 @@ The starting role supplies all its enabled capabilities, including site-specific
 
 Save one UTF-8 JSON object as a simple name ending in .json (letters, digits, underscores and hyphens). Maximum 65,536 bytes. No duplicate keys, comments, backslashes, escapes, angle brackets, code, nulls, nested objects or extra fields. Only version is required. Missing lists are empty. Lists contain at most 256 unique values, each string at most 160 bytes. An invalid document changes nothing. WordPress keeps validated data and revisions in the database. Files are never evaluated or placed in the media library.
 
-version is the integer 1. grant and deny are arrays of capability names. Use the current grant list on the AI tab. Capability names come from roles registered on this site. A removed capability stops granting access. Unknown grants and mandatory prohibitions are refused. deny, options and ajax use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks the exact action.
+version is the integer 1. grant and deny are arrays of capability names. Use the current grant list on the AI tab. Capability names come from roles registered on this site. A removed capability stops granting access. Unknown grants and mandatory prohibitions are refused. deny and options use exact names made of ASCII letters, digits, underscores and hyphens. options blocks reads and updates of the named settings. ajax blocks AJAX and admin-post actions. Use letters, digits, underscores and hyphens.
 
-screens and menus accept admin PHP basenames or page slugs (the same characters with an optional .php ending). Both hide links and refuse direct requests. post_types uses lowercase letters, digits, underscores or hyphens, at most 20 characters. post_ids contains positive integer IDs. Children such as revisions inherit protection. rest uses slash-prefixed paths without a trailing slash, query or /wp-json prefix. Each segment uses letters, digits, underscores or hyphens. A path covers its descendants.
+screens and menus accept admin PHP basenames or page slugs (including slash-separated plugin paths with an optional .php ending). In screens, menus and ajax, an exact name matches only itself. A single trailing asterisk matches any name starting with the preceding characters, including the start itself. For example, `gf_*` matches `gf_entries` and `gf_export`. A bare or embedded asterisk is invalid. Both hide links and refuse direct requests. post_types uses lowercase letters, digits, underscores or hyphens, at most 20 characters. post_ids contains positive integer IDs. Children such as revisions inherit protection. rest uses slash-prefixed paths without a trailing slash, query or /wp-json prefix. Each segment uses letters, digits, underscores or hyphens. A path covers its descendants.
+
+**plugins** lists plugin folders (a standalone plugin uses its filename without .php). Each role adds to the permanent list. WordPress blocks switching these plugins individually, in bulk and by REST, including network membership changes. The guards inspect registered menu, screen, AJAX, admin-post and REST handler files, registered post types, dedicated menu and content capabilities and plugin name families. WordPress has no universal registry of capability owners. Shared abilities such as manage_options stay available elsewhere. A shared controller, indirect callback, unusual alias or code outside the registered paths can escape attribution. Review each plugin and supplement the file with deny, menus, screens, post_types, ajax, rest, options and tables as needed. Check for name collisions when a folder has a generic name.
+
+**tables** lists exact physical names with the installation prefix, up to 64 bytes. The WordPress query filter refuses SQL naming one while the current account holds that role. Matching is case-insensitive and includes reads, writes, joins, quoted and database-qualified names. Literal text and comments containing the same identifier can also trigger a refusal. Restricting a core table can break whole screens. This guard cannot see earlier queries before WordPress identifies the account, raw connections bypassing wpdb, cached data, indirect references through views or routines, or jobs without the signed-in user. Table restrictions also close bulk export.
 
 forms uses provider:key. Choose gravity, cf7, elementor, wpforms or core. Use an internal form or widget ID (letters, digits, underscores or hyphens) or * for every form. A protected form closes that provider’s shared entry managers, add-ons and exports when they cannot isolate it safely. user_data accepts list, emails and personal. Any one closes shared directories, profiles, author details and comments together. exports is a boolean, default false. Any hidden records also close bulk export. file_editing is always true and cannot be disabled.
 
 Start the example from Administrator. General Settings, Menus and unrelated plugin settings stay available. The example blocks sensitive forms and entries, personal data, exports and the named resources. It also blocks the all-options listing while allowing authorized settings saves. Replace sample patient types and add actual post IDs, private options and site-specific paths. Review every custom data source and public page with your privacy officer before use. This HIPAA example is a starting point, not a compliance guarantee. Public content, direct file URLs, database access and third-party code that bypasses WordPress permission checks need independent controls.
+
+#### Send and inspect restrictions from the server
+
+Supply a site administrator with `--user` for every command. Select one site per invocation with the WordPress path and, on a network, `--url`. The role must already exist. These commands are available before any AI account exists.
+
+```bash
+wp hws ai report --context=admin --user="$admin" > inventory.json
+# Review inventory.json and save only the intended denials as rules.json.
+role=hws_ai_administrator
+revision=$(wp hws ai read "$role" --revision --user="$admin")
+wp hws ai apply "$role" rules.json --dry-run --revision="$revision" --user="$admin"
+wp hws ai apply "$role" rules.json --revision="$revision" --user="$admin"
+wp hws ai read "$role" --user="$admin" > saved.json
+```
+
+The report is a **deny list of candidates**. Applying it unchanged can close the entire dashboard. It lists installed plugins, menu targets visible in the selected admin context, content types, known form identifiers, site-prefixed tables and enabled role abilities. It reads form definitions, never submissions. Other form builders, unregistered dashboards, nonstandard table prefixes and capabilities generated only at request time require separate review. Unsupported names are reported on stderr. Large inventories split into valid documents. Use `--page=2` and later pages to review all names, then combine the selected restrictions into one file. Each upload replaces the previous document.
+
+Dry runs validate the role, file and optional revision without writing history or activity. A save uses the screen's site lock, parser, revision history and Core activity record. Readback returns policy JSON. Use `--revision` to obtain the revision alone. Errors return a nonzero exit status. For a fleet, prepare a different reviewed file per site. For example, use a tab-separated list of WordPress roots, administrator IDs and absolute file paths.
+
+```bash
+while IFS=$'\t' read -r root admin file; do
+    args=(--path="$root" --user="$admin")
+    revision=$(wp hws ai read hws_ai_administrator --revision "${args[@]}") || continue
+    wp hws ai apply hws_ai_administrator "$file" --dry-run --revision="$revision" "${args[@]}" &&
+    wp hws ai apply hws_ai_administrator "$file" --revision="$revision" "${args[@]}" &&
+    wp hws ai read hws_ai_administrator "${args[@]}"
+done < sites.tsv
+```
 
 #### How to create an AI user
 
@@ -87,6 +123,14 @@ Choose Administrator and upload this complete example. To grant a custom capabil
     "delete_private_posts",
     "delete_private_pages"
   ],
+  "plugins": [
+    "gravityforms",
+    "wpforms"
+  ],
+  "tables": [
+    "wp_gf_entry",
+    "wp_gf_entry_meta"
+  ],
   "screens": [
     "users.php",
     "tools.php",
@@ -95,7 +139,8 @@ Choose Administrator and upload this complete example. To grant a custom capabil
     "profile.php",
     "user-edit.php",
     "export-personal-data.php",
-    "erase-personal-data.php"
+    "erase-personal-data.php",
+    "patient-*"
   ],
   "menus": [
     "gf_edit_forms",
@@ -105,7 +150,8 @@ Choose Administrator and upload this complete example. To grant a custom capabil
     "flamingo_inbound",
     "wpforms-entries",
     "gf_entries",
-    "gf_export"
+    "gf_export",
+    "gf_*"
   ],
   "post_types": [
     "patient",
@@ -150,7 +196,8 @@ Choose Administrator and upload this complete example. To grant a custom capabil
     "query-attachments",
     "autocomplete-user",
     "get-users",
-    "wp-privacy-erase-personal-data"
+    "wp-privacy-erase-personal-data",
+    "gform_*"
   ],
   "exports": true,
   "file_editing": true
@@ -203,7 +250,7 @@ add_filter('hws_base_tools_ai_deny_request', static function ($deny, $channel, $
 }, 10, 3);
 ```
 
-Keep callbacks independent of the same permission or metadata lookup they filter. Test with synthetic data on a dedicated account. Protect every custom table, document store, cache and public endpoint separately. WordPress APIs such as `get_userdata()`, `get_post()` or a form vendor's raw data API do not all check capabilities. The module controls permission-checked access and supported WordPress request paths. It cannot sandbox arbitrary PHP, remove information already embedded in public text or revoke direct public downloads.
+Keep callbacks independent of the same permission or metadata lookup they filter. Test with synthetic data on a dedicated account. Review the table rules and protect every document store, cache and public endpoint separately. WordPress APIs such as `get_userdata()`, `get_post()` or a form vendor's raw data API do not all check capabilities. The module controls permission-checked access and supported WordPress request paths. It cannot sandbox arbitrary PHP, remove information already embedded in public text or revoke direct public downloads.
 
 ### Knowledge Base
 - **Does:** Edits reference articles, preserves existing article URLs and publication fields, and optionally groups articles by knowledge category with breadcrumbs and Article structured data.

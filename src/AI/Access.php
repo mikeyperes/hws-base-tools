@@ -54,6 +54,10 @@ final class Access {
             return null;
         }
         $role = count($ids) === 1 ? Roles::definition($ids[0]) : null;
+        if ($role && $ids[0] === Roles::ADMIN && (array_keys(array_filter($user->caps)) !== [Roles::ADMIN]
+            || $role['base'] !== 'administrator' || !empty($role['policy']['grant']))) {
+            $role = null;
+        }
         return $role ?: ['base' => '', 'policy' => Policy::parse('{"version":1}'), 'locked' => true];
     }
 
@@ -88,7 +92,7 @@ final class Access {
 
     /** Test the original ability as well as WordPress's mapped primitives. */
     public static function denied(string $cap, array $policy): bool {
-        if (in_array($cap, self::FLOOR, true) || in_array($cap, RestrictedPlugins::names('caps'), true)
+        if (in_array($cap, self::FLOOR, true) || RestrictedPlugins::denies($cap, $policy)
             || in_array($cap, $policy['deny'], true)) {
             return true;
         }
@@ -108,7 +112,7 @@ final class Access {
 
     /** Never expose bulk data when even one record must be hidden. */
     public static function noExport(array $policy): bool {
-        return $policy['exports'] || $policy['post_types'] || $policy['post_ids'] || $policy['forms']
+        return !empty($policy['tables']) || $policy['exports'] || $policy['post_types'] || $policy['post_ids'] || $policy['forms']
             || $policy['user_data'] || $policy['options'] || in_array('export', $policy['deny'], true);
     }
 
@@ -121,7 +125,7 @@ final class Access {
         $deny = !empty($role['locked']) || (is_multisite() && is_super_admin($id))
             || self::denied($ability, $policy)
             || (in_array($ability, ['activate_plugin', 'deactivate_plugin', 'activate_plugins', 'deactivate_plugins'], true)
-                && is_string($args[0] ?? null) && RestrictedPlugins::listed($args[0]))
+                && is_string($args[0] ?? null) && RestrictedPlugins::listed($args[0], $policy))
             || ($ability === 'edit_user' && (int) ($args[0] ?? 0) !== $id);
         if (in_array($ability, ['read_post', 'edit_post', 'delete_post', 'read_page', 'edit_page', 'delete_page',
             'add_post_meta', 'edit_post_meta', 'delete_post_meta', 'edit_attachment', 'delete_attachment'], true)) {

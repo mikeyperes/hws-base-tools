@@ -7,8 +7,10 @@ namespace HWS\BaseTools\AI;
 /** Version one uses flat lists so every accepted value has a single interpretation. */
 final class Policy {
     public const LIMIT = 65536;
+    public const ITEMS = 256;
     public const LABELS = [
         'grant' => 'Add abilities', 'deny' => 'Deny abilities',
+        'plugins' => 'Block plugins', 'tables' => 'Block database tables',
         'screens' => 'Block admin screens', 'menus' => 'Hide and block menu pages',
         'post_types' => 'Hide content types', 'post_ids' => 'Hide individual items',
         'forms' => 'Protect forms and entries', 'user_data' => 'Hide user details',
@@ -22,13 +24,33 @@ final class Policy {
         if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'] ?? '')) {
             throw new \InvalidArgumentException('file: upload failed. Choose a JSON file up to 64 KiB.');
         }
-        if (!preg_match('/^[a-zA-Z0-9_-]+\.json$/D', (string) $file['name'])) {
-            throw new \InvalidArgumentException('file: use a simple name ending in .json.');
-        }
+        self::filename((string) $file['name']);
         if (!in_array(strtolower((string) ($file['type'] ?? '')), ['application/json', 'text/json', 'text/plain', 'application/octet-stream', ''], true)) {
             throw new \InvalidArgumentException('file: expected JSON content.');
         }
         return self::parse((string) file_get_contents($file['tmp_name'], false, null, 0, self::LIMIT + 1));
+    }
+
+    /** Both transports record only a safe file name in revision history. */
+    public static function filename(string $name): void {
+        if (!preg_match('/^[a-zA-Z0-9_-]+\.json$/D', $name)) {
+            throw new \InvalidArgumentException('file: use a simple name ending in .json.');
+        }
+    }
+
+    /** Match exact identifiers or one explicitly requested, nonempty name start. */
+    public static function matches(array $rules, string $name): bool {
+        foreach ($rules as $rule) {
+            if ($name === $rule || (str_ends_with($rule, '*') && str_starts_with($name, substr($rule, 0, -1)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Supply new fields on older saved policies without rewriting their history. */
+    public static function defaults(array $policy): array {
+        return $policy + ['exports' => false, 'file_editing' => true] + array_fill_keys(array_keys(self::LABELS), []);
     }
 
     /** Reject ambiguous encodings, duplicate keys, unknown fields and executable markup together. */
@@ -76,14 +98,14 @@ final class Policy {
                 }
                 continue;
             }
-            if (!is_array($values) || count($values) > 256) {
+            if (!is_array($values) || count($values) > self::ITEMS) {
                 $errors[] = "$name: expected an array of at most 256 items.";
                 continue;
             }
             $seen = [];
             foreach ($values as $index => $value) {
                 $field = $name . '[' . $index . ']';
-                if (!self::valid($name, $value, $grantable)) {
+                if (!self::identifier($name, $value, $grantable)) {
                     $errors[] = "$field: " . self::shown($value) . ($name === 'grant'
                         ? ' is not an ability this site can give an AI role.' : ' is not in the accepted form.');
                 } elseif (isset($seen[$value])) {
@@ -96,7 +118,7 @@ final class Policy {
         if ($errors) {
             throw new \InvalidArgumentException(implode("\n", $errors));
         }
-        return $data + ['exports' => false, 'file_editing' => true] + array_fill_keys(array_keys(self::LABELS), []);
+        return self::defaults($data);
     }
 
     /** Quote a refused value briefly, so the administrator can find it in the file. */
@@ -113,7 +135,7 @@ final class Policy {
     }
 
     /** Match the same identifiers that the request guards compare. */
-    private static function valid(string $field, mixed $value, array $grantable): bool {
+    public static function identifier(string $field, mixed $value, array $grantable = []): bool {
         if ($field === 'post_ids') {
             return is_int($value) && $value > 0;
         }
@@ -124,7 +146,10 @@ final class Policy {
             'forms' => (bool) preg_match('/^(gravity|cf7|elementor|wpforms|core):(\*|[a-zA-Z0-9_-]+)$/D', $value),
             'user_data' => in_array($value, ['list', 'emails', 'personal'], true),
             'rest' => (bool) preg_match('~^(/[a-zA-Z0-9_-]+)+$~D', $value),
-            'screens', 'menus' => (bool) preg_match('/^[a-zA-Z0-9_-]+(?:\.php)?$/D', $value),
+            'plugins' => (bool) preg_match('/^[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*$/D', $value),
+            'tables' => (bool) preg_match('/^[a-zA-Z0-9_$-]{1,64}$/D', $value),
+            'ajax' => (bool) preg_match('/^[a-zA-Z0-9_-]+\*?$/D', $value),
+            'screens', 'menus' => (bool) preg_match('~^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:\.php)?\*?$~D', $value),
             'post_types' => (bool) preg_match('/^[a-z0-9_-]{1,20}$/D', $value),
             'grant' => in_array($value, $grantable, true),
             default => (bool) preg_match('/^[a-zA-Z0-9_-]+$/D', $value),

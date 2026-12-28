@@ -10,6 +10,7 @@ use Hexa\PluginCore\WpAdminAjax\AjaxFailure;
 /** Account assignments persist, but no administrative capability is written into a WordPress role. */
 final class Roles {
     public const PREFIX = 'hws_ai_';
+    public const ADMIN = self::PREFIX . 'administrator';
     public const OPTION = 'hws_base_tools_ai_roles';
 
     private static bool $reading = false;
@@ -18,7 +19,11 @@ final class Roles {
     public static function definition(string $slug): ?array {
         self::$reading = true;
         try {
-            return self::all()[$slug] ?? null;
+            $role = self::all()[$slug] ?? null;
+            if ($role) {
+                $role['policy'] = Policy::defaults($role['policy']);
+            }
+            return $role;
         } finally {
             self::$reading = false;
         }
@@ -32,6 +37,16 @@ final class Roles {
     /** Get the current non-autoloaded definitions. */
     public static function all(): array {
         return (array) get_option(self::OPTION, []);
+    }
+
+    /** Read the destination site's table rules outside the SQL filter, even when switching as AI. */
+    public static function reloadTables(): void {
+        self::$reading = true;
+        try {
+            TableGuard::load(self::all());
+        } finally {
+            self::$reading = false;
+        }
     }
 
     /** Register empty roles in memory, including when WordPress switches blogs. */
@@ -72,6 +87,20 @@ final class Roles {
         if (!self::admin() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
             return new \WP_Error('forbidden', 'Only site administrators can manage AI accounts.');
         }
+        return self::save(wp_unslash($_POST), $_FILES['policy'] ?? []);
+    }
+
+    /** Server delivery is restricted to existing roles and the same administrator as the screen. */
+    public static function apply(string $slug, string $name, string $json, bool $dryRun, ?int $revision): array|\WP_Error {
+        if (!defined('WP_CLI') || !WP_CLI || !self::admin()) {
+            return new \WP_Error('forbidden', 'Use --user with a site administrator.');
+        }
+        return self::save(['operation' => 'edit', 'role' => $slug, 'revision' => $revision],
+            ['name' => $name, 'error' => UPLOAD_ERR_OK], $json, $dryRun);
+    }
+
+    /** Lock and re-read the site once so browser and server writes cannot overwrite a stale revision. */
+    private static function save(array $input, array $file, ?string $json = null, bool $dryRun = false): array|\WP_Error {
         global $wpdb;
         // Summary: Serialize saves on the site's database connection.
         // Issue: Simultaneous option-based locks let a second writer reach a stale update.
@@ -82,8 +111,11 @@ final class Roles {
         }
         try {
             wp_cache_delete(self::OPTION, 'options');
-            return self::change(wp_unslash($_POST));
+            return self::change($input, $file, $json, $dryRun);
         } catch (FieldError $e) {
+            if ($json !== null) {
+                return new \WP_Error('invalid', $e->getMessage());
+            }
             // Core sends the extra keys with its normal refusal, so the screen can place each line.
             throw new AjaxFailure($e->getMessage(), 400, 'invalid', ['field' => $e->field, 'errors' => $e->lines]);
         } catch (\InvalidArgumentException $e) {
@@ -96,11 +128,29 @@ final class Roles {
     }
 
     /** Validate the whole operation and commit the resulting role and history in one option write. */
-    private static function change(array $input): array {
+    private static function change(array $input, array $file, ?string $json, bool $dryRun): array {
         $roles = self::all();
         $action = $input['operation'] ?? '';
         $slug = (string) ($input['role'] ?? '');
+        $enable = $action === 'enable';
+        if ($enable) {
+            $slug = self::ADMIN;
+            if (isset($roles[$slug])) {
+                return ['role' => $slug, 'message' => 'AI access is already enabled.'];
+            }
+            if (get_role($slug)) {
+                throw new \InvalidArgumentException('The AI Administrator role identifier is already in use.');
+            }
+            $action = 'create';
+            $input = ['name' => 'AI Administrator', 'base' => 'administrator'];
+            $file = [];
+        }
         $role = $roles[$slug] ?? null;
+        if ($json !== null && $role) {
+            $input['revision'] ??= count($role['history']);
+            $input['name'] = $role['name'];
+            $input['base'] = $role['base'];
+        }
         if ($action !== 'create' && (!$role || (int) ($input['revision'] ?? 0) !== count($role['history']))) {
             throw new \InvalidArgumentException('This role was changed or deleted somewhere else. Reload the page to see the latest version.');
         }
@@ -108,7 +158,6 @@ final class Roles {
             return Accounts::create($slug, $input);
         }
         $event = 'AI role changed';
-        $file = $_FILES['policy'] ?? [];
         $uploaded = ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
         $source = 0;
         if ($action === 'delete') {
@@ -136,7 +185,7 @@ final class Roles {
                 if ($name === '' || strlen($name) > 80) {
                     throw new FieldError('name', 'Enter a name of up to 80 characters.');
                 }
-                if (!isset(self::bases()[$base])) {
+                if (($action === 'edit' && $slug === self::ADMIN && $base !== 'administrator') || !isset(self::bases()[$base])) {
                     throw new FieldError('base', 'Choose a starting role that exists on this site.');
                 }
                 foreach (wp_roles()->get_names() as $id => $label) {
@@ -145,12 +194,17 @@ final class Roles {
                     }
                 }
                 if ($action === 'create') {
-                    $slug = self::PREFIX . str_replace('-', '', wp_generate_uuid4());
+                    $slug = $enable ? self::ADMIN : self::PREFIX . str_replace('-', '', wp_generate_uuid4());
                     $event = 'AI role created';
                     $role = ['history' => [], 'policy' => Policy::parse('{"version":1}')];
                 }
                 try {
-                    $policy = $uploaded ? Policy::upload($file) : $role['policy'];
+                    if ($json !== null) {
+                        Policy::filename($file['name']);
+                        $policy = Policy::parse($json);
+                    } else {
+                        $policy = $uploaded ? Policy::upload($file) : $role['policy'];
+                    }
                 } catch (\InvalidArgumentException $e) {
                     throw new FieldError('policy', Policy::lines($e->getMessage()));
                 }
@@ -158,6 +212,13 @@ final class Roles {
                 $role['base'] = $base;
             } else {
                 throw new \InvalidArgumentException('Unknown operation.');
+            }
+            // A ready-made role can only subtract. Legacy roles retain version one's grant semantics.
+            if ($slug === self::ADMIN && !empty($policy['grant'])) {
+                throw new FieldError('policy', 'AI Administrator only accepts restrictions. Leave grant empty.');
+            }
+            if ($dryRun) {
+                return ['role' => $slug, 'revision' => count($role['history']), 'dry_run' => true];
             }
             $previous = $role['history'] ? end($role['history']) : [];
             $role['policy'] = $policy;
@@ -178,6 +239,6 @@ final class Roles {
         if ($uploaded && in_array($action, ['create', 'edit'], true)) {
             self::log('AI restriction file uploaded', $context + ['file' => $file['name']]);
         }
-        return ['message' => $event . '.', 'role' => $slug];
+        return ['message' => $event . '.', 'role' => $slug, 'revision' => count($role['history'])];
     }
 }

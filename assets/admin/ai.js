@@ -126,7 +126,7 @@
             const payload = await reply.json();
             if (!payload.success) refuse(form, payload.data);
             else if (operation === 'user') present(form, values, payload.data);
-            else reload({create: 'Role created. Open it to check what it can do, then create its user.', edit: 'Role saved.',
+            else reload({enable: 'AI Administrator is ready. Review its rules before creating a user.', create: 'Role created. Open it to check what it can do, then create its user.', edit: 'Role saved.',
                 restore: 'Earlier version restored.', delete: 'Role deleted.'}[operation],
             operation === 'delete' ? 'none' : `ai-role-${payload.data.role.replaceAll('_', '-')}`);
         } catch {
