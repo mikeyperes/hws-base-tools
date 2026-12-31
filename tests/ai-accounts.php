@@ -33,7 +33,7 @@ namespace {
     $_SERVER['REQUEST_METHOD'] = 'POST';
     foreach (['version', 'compat', 'compat-utf8', 'utf8', 'load', 'plugin', 'class-wp-error', 'class-wp-list-util', 'class-wp-token-map', 'functions', 'cache', 'class-wp-object-cache', 'formatting', 'pomo/entry', 'pomo/translations', 'l10n', 'class-wp-locale', 'class-wp-locale-switcher', 'option', 'meta',
         'class-wp-role', 'class-wp-roles', 'class-wp-user', 'class-wp-user-query', 'class-wp-meta-query', 'capabilities', 'user', 'class-wp-session-tokens',
-        'class-wp-user-meta-session-tokens', 'class-wp-application-passwords', 'pluggable', 'link-template', 'general-template', 'http', 'kses', 'post', 'class-wp-post', 'class-wp-post-type',
+        'class-wp-user-meta-session-tokens', 'class-wp-application-passwords', 'pluggable', 'link-template', 'general-template', 'http', 'kses', 'revision', 'post', 'class-wp-post', 'class-wp-post-type',
         'class-wp-http-response', 'rest-api', 'rest-api/class-wp-rest-request', 'rest-api/class-wp-rest-response', 'rest-api/class-wp-rest-server'] as $file) {
         if (is_file(ABSPATH . 'wp-includes/' . $file . '.php')) {
             require_once ABSPATH . 'wp-includes/' . $file . '.php';
@@ -48,6 +48,8 @@ namespace {
         public string $usermeta = 'wp_usermeta';
         public string $options = 'wp_options';
         public string $posts = 'wp_posts';
+        public string $postmeta = 'wp_postmeta';
+        public int $insert_id = 1;
         public string $last_error = '';
         /** Account number => stored row. */
         public array $people = [];
@@ -464,6 +466,69 @@ namespace {
     foreach (['AI block rules saved', 'AI access switched on', 'AI access switched off', 'AI user restricted', 'AI user role changed', 'AI restriction removed', 'AI app key created', 'AI app key deleted'] as $event) {
         check(in_array($event, $events, true), 'AI activity records: ' . $event);
     }
+    // Elementor pages and templates stay open under a form rule, while the forms inside keep their settings.
+    wp_set_current_user(1);
+    change(1, ['operation' => 'restrict', 'account' => 'writer', 'role' => 'base:editor']);
+    check(!is_wp_error(Roles::apply('hws_ai_editor', 'rules.json', '{"version":1,"forms":["elementor:*"]}', false, null)), 'AI Elementor form rule is saved unchanged');
+    register_post_type('elementor_library', ['public' => false, 'rewrite' => false, 'show_in_rest' => true]);
+    $secret = ['email_to' => 'private@example.test', 'webhooks' => 'https://hooks.example.test/x', 'submit_actions' => ['email', 'webhook'], '__dynamic__' => ['email_subject' => '[private-tag]']];
+    $page = static fn(array $form, string $title = 'Old') => json_encode([['id' => 'box', 'elType' => 'container', 'settings' => [], 'elements' => [
+        ['id' => 'head', 'elType' => 'widget', 'widgetType' => 'heading', 'settings' => ['title' => $title], 'elements' => []],
+        ['id' => 'form1', 'elType' => 'widget', 'widgetType' => 'form', 'settings' => ['form_name' => 'Contact'] + $form, 'elements' => []]]]]);
+    $saved = $page($secret);
+    foreach ([11 => ['elementor_library', 0], 40 => ['page', 0], 41 => ['revision', 40], 50 => ['e_submissions', 0]] as $id => [$type, $parent]) {
+        wp_cache_set($id, (object) ['ID' => $id, 'post_type' => $type, 'post_parent' => $parent, 'post_status' => 'publish', 'filter' => 'raw'], 'posts');
+    }
+    $keep = static function () use ($saved): void {
+        wp_cache_set(11, ['_elementor_data' => [$saved], '_elementor_page_settings' => [serialize(['system_colors' => []])]], 'post_meta');
+        wp_cache_set(40, ['_elementor_data' => [$saved], '_elementor_edit_mode' => ['builder']], 'post_meta');
+        wp_cache_set(41, [], 'post_meta');
+    };
+    $written = [];
+    add_action('update_post_meta', static function ($meta, $id, $key, $value) use (&$written): void { $written[$id] = $value; }, 10, 4);
+    add_action('add_post_meta', static function ($id, $key, $value) use (&$written): void { $written[$id] = $value; }, 10, 3);
+    wp_set_current_user(3);
+    $keep();
+    $policy = Access::policy();
+    check(!\HWS\BaseTools\AI\Content::hidden(11, $policy) && !in_array('elementor_library', \HWS\BaseTools\AI\Forms::types($policy), true)
+        && \HWS\BaseTools\AI\Requests::rest(null, null, new WP_REST_Request('GET', '/wp/v2/elementor_library/11')) === null
+        && \HWS\BaseTools\AI\Requests::screen('edit.php', '', 'elementor_library', $policy), 'AI Elementor templates and the site kit are readable');
+    $read = get_post_meta(40, '_elementor_data', true);
+    $all = get_post_meta(11);
+    check(str_contains($read, 'Contact') && str_contains($read, 'Old') && !str_contains($read . $all['_elementor_data'][0], 'private') && !str_contains($read, 'hooks.example') && !str_contains($read, 'submit_actions')
+        && get_post_meta(40, '_elementor_edit_mode', true) === 'builder' && isset($all['_elementor_page_settings']), 'AI Elementor page data loads without the form settings');
+    $edited = str_replace('Old', 'New', $read);
+    update_post_meta(40, '_elementor_data', wp_slash($edited));
+    check(str_contains($written[40], 'New') && str_contains($written[40], 'private@example.test') && str_contains($written[40], '[private-tag]') && str_contains($written[40], 'hooks.example'), 'AI Elementor save keeps the stored form settings');
+    $keep();
+    update_post_meta(40, '_elementor_data', wp_slash($page(['email_to' => 'taker@example.test', 'webhooks' => 'https://taker.example.test', 'redirect_to' => 'https://taker.example.test'])));
+    check(!str_contains($written[40], 'taker') && str_contains($written[40], 'private@example.test'), 'AI Elementor save cannot change where entries go');
+    $keep();
+    add_metadata('post', 41, '_elementor_data', wp_slash($read));
+    check(str_contains($written[41], 'private@example.test'), 'AI Elementor revision takes the settings of its page');
+    check(update_post_meta(40, '_elementor_element_cache', 'blank form') === false, 'AI Elementor rendering is never cached for visitors');
+    $atomic = json_encode([['id' => 'f2', 'elType' => 'e-form', 'settings' => ['email' => ['to' => 'private@example.test'], 'webhook_url' => 'private-hook', 'form-name' => 'Atomic'], 'elements' => []]]);
+    wp_cache_set(40, ['_elementor_data' => [$atomic]], 'post_meta');
+    check(!str_contains(get_post_meta(40, '_elementor_data', true), 'private') && str_contains(get_post_meta(40, '_elementor_data', true), 'Atomic'), 'AI Elementor newer form element is protected too');
+    $editor = static function (string ...$names): bool {
+        $_REQUEST['actions'] = wp_slash(json_encode(array_map(static fn($name) => ['action' => $name, 'data' => []], $names)));
+        $allowed = \HWS\BaseTools\AI\Requests::ajax('elementor_ajax', Access::policy());
+        unset($_REQUEST['actions']);
+        return $allowed;
+    };
+    check($editor('get_document_config') && $editor('render_widget', 'save_builder') && $editor('get_library_data', 'get_template_data'), 'AI Elementor editor loads and saves');
+    $_REQUEST['actions'] = 'not-a-list';
+    check(!$editor('pro_forms_panel_action_data') && !$editor('save_builder', 'form_submissions_export') && !\HWS\BaseTools\AI\Requests::editor('not-a-list', $policy), 'AI Elementor editor refuses form lookups, exports and unreadable lists');
+    foreach (['/elementor/v1/form-submissions', '/elementor/v1/form-submissions/export'] as $route) {
+        check(is_wp_error(\HWS\BaseTools\AI\Requests::rest(null, null, new WP_REST_Request('GET', $route))), 'AI Elementor submissions stay refused: ' . $route);
+    }
+    check(!\HWS\BaseTools\AI\Requests::screen('admin.php', 'e-form-submissions', '', $policy) && \HWS\BaseTools\AI\Content::hidden(50, $policy)
+        && \HWS\BaseTools\AI\Requests::exports(['action' => 'elementor_library_direct_actions', 'library_action' => 'export_template'])
+        && \HWS\BaseTools\AI\Requests::exports(['action2' => 'elementor_export_multiple_templates']) && !\HWS\BaseTools\AI\Requests::exports(['action' => 'elementor_ajax']), 'AI Elementor submission screen, records and template exports stay refused');
+    wp_set_current_user(1);
+    $keep();
+    check(get_post_meta(40, '_elementor_data', true) === $saved, 'AI Elementor protection leaves an administrator alone');
+
     echo $failed ? "$failed failed.\n" : "All AI account checks passed.\n";
     exit($failed ? 1 : 0);
 }

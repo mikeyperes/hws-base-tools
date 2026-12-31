@@ -1,3 +1,9 @@
+# 13.83.2 - 2026-12-31
+
+- Let an AI account open the Elementor editor while Elementor forms are protected. Templates and the site kit were hidden, the editor's requests were refused and page data read back empty, which showed “Your site doesn't have a default kit”.
+- Keep a protected form's recipients, messages, webhooks and service settings out of what an AI account reads, and keep the saved values when it saves a page.
+- Refuse template exports started from the template list or a direct link wherever exports are blocked.
+
 # 13.83.1 - 2026-12-28
 
 - Make “Names on this site” add the selected name to the box. The list stood outside the form, so selecting a name did nothing.

@@ -108,6 +108,12 @@ final class Requests {
         if (!is_string($page) || !is_string($type) || !self::screen((string) $pagenow, $page, $type, $policy)) {
             self::refuse();
         }
+        // Summary: Refuse exports started by a list's bulk action or a direct link.
+        // Issue: With templates visible, Elementor's template exports were reachable outside the export screen.
+        // Solution: Apply the export limit to the action fields of every admin request.
+        if (Access::noExport($policy) && self::exports($_REQUEST)) {
+            self::refuse();
+        }
         $action = $_REQUEST['action'] ?? '';
         $tab = $_REQUEST['tab'] ?? '';
         if (!is_string($action) || !is_string($tab)) {
@@ -170,6 +176,37 @@ final class Requests {
         }
     }
 
+    /** Tell whether an admin request names an export action. */
+    public static function exports(array $input): bool {
+        foreach (['action', 'action2', 'library_action'] as $field) {
+            if (is_string($input[$field] ?? null) && preg_match('/(?:^|[_-])export(?:[_-]|$)/i', $input[$field])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Summary: Judge the Elementor editor's requests by the actions inside them.
+    // Issue: Closing the whole channel for a form rule stopped the editor from loading or saving anything.
+    // Solution: Hold every inner action to the same limits as a direct one, and refuse a list that cannot be read.
+    // Test: tests/ai-accounts.php, "AI Elementor".
+    public static function editor(mixed $actions, array $policy): bool {
+        if ($actions === null || $actions === '') {
+            return true;
+        }
+        $list = is_string($actions) ? json_decode($actions, true) : null;
+        if (!is_array($list)) {
+            return false;
+        }
+        foreach ($list as $item) {
+            $name = is_array($item) ? ($item['action'] ?? null) : null;
+            if (!is_string($name) || $name === 'elementor_ajax' || !self::ajax($name, $policy)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Prevent user directory lookups, embedded data requests and unreviewed form exports. */
     public static function ajax(string $action, array $policy): bool {
         if (RestrictedPlugins::matches('ajax', $action, $policy) || str_starts_with($action, 'hws_base_tools_ai_') || in_array($action, self::BLOCKED_ACTIONS, true)
@@ -177,6 +214,9 @@ final class Requests {
             || ($policy['user_data'] && preg_match('/(?:^|[-_])(?:users?|comments?|profile|personal-data)(?:[-_]|$)/i', $action))
             || (Access::noExport($policy) && stripos($action, 'export') !== false)
             || apply_filters('hws_base_tools_ai_deny_request', false, 'ajax', $action, $policy)) {
+            return false;
+        }
+        if ($action === 'elementor_ajax' && !self::editor(isset($_REQUEST['actions']) ? wp_unslash($_REQUEST['actions']) : null, $policy)) {
             return false;
         }
         if (in_array('attachment', $policy['post_types'], true) && str_contains($action, 'attachment')) {

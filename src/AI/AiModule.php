@@ -68,6 +68,8 @@ final class AiModule implements ModuleInterface {
         add_filter('posts_results', [Content::class, 'results'], PHP_INT_MAX);
         add_filter('get_post_metadata', [Content::class, 'postMeta'], PHP_INT_MAX, 4);
         add_filter('get_user_metadata', [Content::class, 'userMeta'], PHP_INT_MAX, 4);
+        add_filter('update_post_metadata', [ElementorForms::class, 'update'], PHP_INT_MAX, 5);
+        add_filter('add_post_metadata', [ElementorForms::class, 'add'], PHP_INT_MAX, 5);
         foreach (['add_user_metadata', 'update_user_metadata', 'delete_user_metadata'] as $hook) {
             add_filter($hook, [Content::class, 'protectIdentity'], PHP_INT_MAX, 3);
         }

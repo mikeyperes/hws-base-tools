@@ -56,7 +56,8 @@ final class AiPolicyTest {
         }
         expect_true(Requests::screen('options-general.php', 'custom-settings', '', $sample), 'AI third-party settings remain open');
         expect_true(!Requests::screen('admin.php', 'gf_entries', '', $sample), 'AI protected provider dashboard closed');
-        expect_true(!Requests::ajax('elementor_ajax', $sample) && Requests::ajax('custom_plugin_save', $sample), 'AI AJAX decisions are scoped');
+        expect_true(!Requests::editor('{"a":{"action":"pro_forms_panel_action_data"}}', $sample) && Requests::editor('{"a":{"action":"save_builder"}}', $sample)
+            && Requests::ajax('custom_plugin_save', $sample), 'AI AJAX decisions are scoped');
         expect_true(Access::denied('activate_plugins', ['deny'=>['activate_plugins']] + $defaults), 'AI can deny plugin activation by file');
         foreach (['gravityforms_view_entries', 'wpcf7_read_contact_forms', 'wpforms_view_entries', 'elementor_submissions'] as $cap) {
             expect_true(Access::denied($cap, $sample) && !Access::denied($cap, $defaults), 'AI file controls ' . $cap);

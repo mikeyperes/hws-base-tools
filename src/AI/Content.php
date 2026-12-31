@@ -76,14 +76,20 @@ final class Content {
         return array_values(array_filter($posts, static fn($post) => !self::hidden((int) ($post->ID ?? $post), $policy)));
     }
 
-    /** Keep protected post data and editor configuration out of metadata reads. */
+    /** Keep hidden posts' data out of metadata reads, and protected forms' private settings out of page data. */
     public static function postMeta($value, $id, $key, $single) {
         $policy = Access::policy();
-        if ($policy && (self::hidden((int) $id, $policy) ||
-            ($policy['forms'] && ($key === '' || str_starts_with($key, '_elementor_'))))) {
+        if (!$policy) {
+            return $value;
+        }
+        if (self::hidden((int) $id, $policy)) {
             return $single ? '' : [];
         }
-        return $value;
+        // Summary: Let an AI account read page data with only the protected forms' settings taken out.
+        // Issue: Any form rule blanked every Elementor setting, so the editor opened empty and a save could erase a page.
+        // Solution: Hand page data to the form protection and leave all other Elementor settings readable.
+        // Test: tests/ai-accounts.php, "AI Elementor".
+        return ElementorForms::read($value, (int) $id, (string) $key, (bool) $single, $policy);
     }
 
     /** Do not expose personal user fields, including aggregate metadata requests. */

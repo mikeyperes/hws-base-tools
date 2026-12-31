@@ -27,7 +27,11 @@ final class Forms {
             'gravity' => '~^(?:gravityforms|gravity_forms|gform|gf[/-]|gf_|rg_)~',
             'cf7' => '~^(?:contact-form-7|wpcf7|flamingo|cf7|cfdb7)~',
             'wpforms' => '~^wpforms~',
-            'elementor' => '~^(?:e-form-submissions|elementor_ajax$|elementor.*(?:form|submission)|e_submissions)~',
+            // Summary: Close Elementor's submission screens and data, and the form panel's service lookups.
+            // Issue: The editor's one request channel was closed too, so no page could be loaded or saved.
+            // Solution: Leave the channel to Requests::editor, which judges each action inside it.
+            // Test: tests/ai-accounts.php, "AI Elementor".
+            'elementor' => '~^(?:e-form-submissions|pro_forms_|elementor.*(?:form|submission)|e_submissions)~',
             'core' => '~^(?:hws[-_]base[-_]tools|hexa).*?(?:form[-_]protection|newsletter|submission)~',
         ];
         foreach ($families as $provider => $pattern) {
@@ -44,7 +48,8 @@ final class Forms {
         foreach ([
             'cf7' => ['wpcf7_contact_form', 'flamingo_inbound', 'flamingo_contact', 'cf7db', 'cf7_entry'],
             'wpforms' => ['wpforms', 'wpforms_log', 'wpforms_entries', 'wpforms_payment'],
-            'elementor' => ['elementor_library', 'e_submissions'],
+            // Templates and the site's kit stay open. ElementorForms protects the forms inside them.
+            'elementor' => ['e_submissions'],
             'core' => ['hws_submission', 'hws_newsletter'],
         ] as $provider => $extra) {
             if (self::protected($policy, $provider)) {
